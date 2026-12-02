@@ -1,3 +1,4 @@
+import { FotoLocal } from '../components/FotoLocal'
 import { useEffect, useRef, useState } from 'react'
 import type { SubmitEvent } from 'react'
 import { ErrorCuenta, registrarCuenta } from '../sesion'
@@ -61,7 +62,7 @@ export function Registro({ onCambiar }: { onCambiar: (modo: ModoCuenta) => void 
 
   return <section className="registro" aria-labelledby="registro-titulo">
     <div className="registro-visual">
-      <img src="/images/home/mis-viajes.png" alt="Viajeros disfrutando del atardecer y las vistas de Estocolmo" width="1536" height="2048" />
+      <FotoLocal src="/images/home/mis-viajes.png" alt="Viajeros disfrutando del atardecer y las vistas de Estocolmo" width="1536" height="2048" />
       <p>Los viajes pasan.<br />Los recuerdos se quedan.</p>
     </div>
     <div className="registro-contenido">

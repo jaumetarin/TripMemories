@@ -1,3 +1,4 @@
+import { FotoLocal } from '../components/FotoLocal'
 import { useEffect, useRef, useState } from 'react'
 import type { SubmitEvent } from 'react'
 import { ErrorCuenta, iniciarSesion } from '../sesion'
@@ -41,7 +42,7 @@ export function InicioSesion({ onCambiar, onEntrar }: Props) {
   }
 
   return <section className="inicio-sesion" aria-labelledby="acceso-titulo">
-    <div className="acceso-visual"><img src="/images/home/mis-viajes.png" alt="Viajeros disfrutando del atardecer y las vistas de Estocolmo" width="1536" height="2048" />
+    <div className="acceso-visual"><FotoLocal src="/images/home/mis-viajes.png" alt="Viajeros disfrutando del atardecer y las vistas de Estocolmo" width="1536" height="2048" />
       <p>Los viajes pasan.<br />Los recuerdos se quedan.</p>
     </div>
     <div className="acceso-contenido">

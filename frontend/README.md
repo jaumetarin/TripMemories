@@ -30,3 +30,17 @@ If you are developing a production application, we recommend enabling type-aware
 ```
 
 See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+
+## Comprobaciones del navegador
+
+`npm run test:browser` arranca un servidor de prueba en el puerto 4174 y ejecuta los casos en escritorio y en una ventana móvil de 390 px. En Windows usa Edge instalado; en otros sistemas, instala Chromium con `npx playwright install --with-deps chromium`.
+
+Los casos cubren el recorrido de configuración y generación (incluido un reintento tras error), registro (validación y respuesta del servidor), login, filtros y prioridades, altura del carrusel, guardado de un resultado, apertura, cambio de título, edición de actividades y navegación desde inicio. Montan los componentes reales con respuestas de API controladas: no envían correos, no consumen generaciones y no modifican cuentas ni viajes reales. No sustituyen las pruebas de integración del servidor o una prueba completa con proveedores externos. La configuración de GitHub ejecuta lint, compilación y estos casos al actualizar una PR.
+
+Para ver fallos: `npx playwright show-trace test-results/<caso>/trace.zip`. Los resultados no se incluyen en Git.
+
+## Fotografías
+
+Los PNG de `public/images/home` y `public/images/revision` siguen siendo los originales. `FotoLocal` sirve copias WebP con `srcset` de 640, 1280 y 1920 px, manteniendo proporciones y sin recortar el archivo. El navegador elige el tamaño según el espacio y la densidad de pantalla; el encuadre visual sigue controlado por CSS.
+
+Para regenerarlas, instala Pillow y ejecuta `python scripts-optimize-images.py` desde `frontend`. Las copias se incluyen en Git para que compilar la web no requiera Python. Las cuatro imágenes de inicio suman aproximadamente 1,6 MB en la variante de 1280 px frente a los 21,9 MB originales.

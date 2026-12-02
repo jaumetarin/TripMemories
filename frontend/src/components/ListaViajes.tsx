@@ -1,3 +1,4 @@
+import { FotoLocal } from './FotoLocal'
 import { useEffect, useState } from 'react'
 import type { ResumenViaje } from '../viajes'
 import { fotoDestino } from '../fotosDestino'
@@ -40,7 +41,7 @@ export function ListaViajes(p: Props) {
         : <ul className="coleccion-tarjetas">{visibles.map(v => {
           const foto = fotoDestino(v.destino)
           return <li className="coleccion-tarjeta" key={v.id}>
-            {foto ? <img className="coleccion-foto" src={foto} alt={`Vista de ${v.destino}`} loading="lazy" /> : <div className="coleccion-sin-foto"><img src="/brand/bird.png" alt="" /><span>{v.destino}</span></div>}
+            {foto ? <FotoLocal className="coleccion-foto" src={foto} alt={`Vista de ${v.destino}`} loading="lazy" /> : <div className="coleccion-sin-foto"><img src="/brand/bird.png" alt="" /><span>{v.destino}</span></div>}
             <div className="coleccion-contenido"><p className="coleccion-destino">{v.destino}</p><h2>{v.titulo}</h2><p className="coleccion-fechas">{fecha(v.fechaInicio)} — {fecha(v.fechaFin)}</p>
               {v.eliminandoRecuerdos && <p className="coleccion-pendiente">Eliminación pendiente. Reintenta para completarla.</p>}
               <div className="coleccion-botones">

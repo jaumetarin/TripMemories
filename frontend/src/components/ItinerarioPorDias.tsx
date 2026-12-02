@@ -1,3 +1,4 @@
+import { FotoLocal } from './FotoLocal'
 import { Component, lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { ItinerarioGenerado, BloqueItinerario, DiaItinerario, CandidatoEvaluado, OpcionComida, ConfiguracionItinerario, } from '../api'
@@ -168,7 +169,7 @@ function Bloque({ bloque, nombres, visita, seleccionada, onSeleccionar, acciones
   }} onDrop={evento => {
     if (alSoltar && evento.dataTransfer.types.includes('application/x-rute-visita')) { evento.preventDefault(); alSoltar(evento.dataTransfer.getData('application/x-rute-visita')) }
   }} data-tipo={bloque.tipo} className={`itinerario-bloque${visita ? ' itinerario-visita' : ''}${seleccionada ? ' itinerario-visita-activa' : ''}`}>
-    {foto && <img className="resultado-foto-visita" src={`/images/revision/${foto}.png`} alt={bloque.candidato?.lugar.nombre ?? bloque.restaurante?.nombre ?? ''} loading="lazy" />}
+    {foto && <FotoLocal className="resultado-foto-visita" src={`/images/revision/${foto}.png`} alt={bloque.candidato?.lugar.nombre ?? bloque.restaurante?.nombre ?? ''} loading="lazy" />}
     <div className="itinerario-horas"><time dateTime={bloque.inicio}>{hora(bloque.inicio)}</time><span aria-hidden="true"> – </span><time dateTime={bloque.fin}>{hora(bloque.fin)}</time></div>
     <div className="itinerario-bloque-contenido">
       <p className="itinerario-tipo">{visita && <span className="visita-numero" aria-hidden="true">{visita.numero}</span>}{nombresTipo[bloque.tipo]}
@@ -200,6 +201,35 @@ function ContenidoDia({ dia, nombres, visitas, seleccionada, onSeleccionar, edic
   destinoFotos?: string
 }) {
   const carrusel = useRef<HTMLOListElement>(null)
+  useEffect(() => {
+    const lista = carrusel.current
+    if (!lista || destinoFotos === undefined) return
+    let pendiente = 0
+    const ajustar = () => {
+      cancelAnimationFrame(pendiente)
+      pendiente = requestAnimationFrame(() => {
+        const tarjetas = Array.from(lista.children) as HTMLElement[]
+        const borde = lista.getBoundingClientRect().left + lista.clientLeft
+        const visible = tarjetas.reduce<HTMLElement | null>((actual, tarjeta) =>
+          !actual || Math.abs(tarjeta.getBoundingClientRect().left - borde) < Math.abs(actual.getBoundingClientRect().left - borde) ? tarjeta : actual, null)
+        if (visible) {
+          const estilo = getComputedStyle(lista)
+          const marco = lista.offsetHeight - lista.clientHeight
+          lista.style.height = `${visible.getBoundingClientRect().height + parseFloat(estilo.paddingTop) + parseFloat(estilo.paddingBottom) + marco}px`
+        }
+      })
+    }
+    const observador = new ResizeObserver(ajustar)
+    Array.from(lista.children).forEach(tarjeta => observador.observe(tarjeta))
+    lista.addEventListener('scroll', ajustar, { passive: true })
+    ajustar()
+    return () => {
+      cancelAnimationFrame(pendiente)
+      observador.disconnect()
+      lista.removeEventListener('scroll', ajustar)
+      lista.style.removeProperty('height')
+    }
+  }, [dia, destinoFotos])
   function desplazar(sentido: number) {
     const lista = carrusel.current
     if (!lista) return

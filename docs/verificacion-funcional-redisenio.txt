@@ -30,3 +30,12 @@ Cabecera y pie compartidos; sesión en desplegable; fotos originales; pasos sepa
 
 LÍMITES
 No se afirma que estas pruebas cubran todos los posibles fallos de proveedores externos. La suite usa servicios simulados y PostgreSQL efímero; las pruebas de interfaz usan respuestas aisladas para acciones mutables. No se modifica la base de desarrollo ni se consumen generaciones reales en esta revisión.
+
+Actualización de la revisión de PR (2026-12-02)
+- El carrusel mide la tarjeta visible y adapta su altura al deslizar, desplegar detalles y cambiar de tamaño; desconecta observadores al desmontarse.
+- Lugares deriva el destacado de los resultados visibles y las selecciones. Un filtro no deja un botón apuntando a una tarjeta oculta; las prioridades se conservan.
+- Se conservan todos los PNG originales. Las 33 copias WebP y su catálogo de anchos se generan con scripts-optimize-images.py; FotoLocal usa srcset y sizes. Las cuatro fotos de inicio pasan de 21.921.833 bytes a 1.612.046 en la variante de 1280 px (~92,6 % menos).
+- npm run test:browser: 12 casos superados (6 escenarios en escritorio y móvil de 390 px), con API controlada y sin datos reales: registro/login y errores, altura del carrusel, filtros/prioridades, guardado/apertura/título/edición persistida, inicio e imágenes y configuración/generación/reintento.
+- Las pruebas usan componentes reales y respuestas simuladas. El recorrido de configuración parte de un viaje precargado y no verifica búsqueda externa de destinos, correo real ni proveedores de rutas.
+- npm run lint y npm run build correctos; persiste el aviso ya conocido del paquete principal >500 kB. git diff --check correcto.
+- .github/workflows/frontend.yml ejecuta estas comprobaciones en PR y en main.

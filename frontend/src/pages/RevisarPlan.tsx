@@ -1,3 +1,4 @@
+import { FotoLocal } from '../components/FotoLocal'
 import { useEffect, useRef } from 'react'
 import type { CategoriaPreferencia, ConfiguracionItinerario, ConsumoGeneracion, OpcionesGastoDistancia } from '../api'
 import { Icon } from '../assets/Icon'
@@ -127,7 +128,7 @@ export function RevisarPlan({ configuracion, confirmada, confirmando, errorConfi
       <h1 ref={titulo} id="crear-titulo" tabIndex={-1}>Revisar itinerario</h1>
       <p className="revision-introduccion">Todo listo para dar forma a tu viaje. Revisa los detalles antes de continuar.</p>
       <div className="revision-resumen">
-        <div className="revision-portada">{foto ? <img src={`/images/revision/${foto}.png`} alt={`Vista de ${destino.nombre}`} /> : <MapaDestino destino={destino} />}</div>
+        <div className="revision-portada">{foto ? <FotoLocal src={`/images/revision/${foto}.png`} alt={`Vista de ${destino.nombre}`} /> : <MapaDestino destino={destino} />}</div>
       <div className="revision-tarjetas" aria-label="Detalles del plan">
         {apartados.map(apartado => (
           <section className="revision-tarjeta" key={apartado.campo} aria-labelledby={'revision-' + apartado.campo}>

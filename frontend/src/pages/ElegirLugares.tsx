@@ -139,6 +139,7 @@ export function ElegirLugares({ configuracion, onActualizar, onAtras, onContinua
   const lugaresMapa = useMemo(() => [...new Map([
     ...resultadosFiltrados.map(l => [l.id, l] as const), ...configuracion.selecciones.map(s => [s.lugar.id, s.lugar] as const),
   ]).values()], [resultadosFiltrados, configuracion.selecciones])
+  const activoVisible = activo && lugaresMapa.some(lugar => lugar.id === activo) ? activo : null
   const seleccionados = new Map(configuracion.selecciones.map(s => [s.lugar.id, s.estado]))
   const restantes = resultadosFiltrados.filter(l => !seleccionados.has(l.id))
 
@@ -155,7 +156,7 @@ export function ElegirLugares({ configuracion, onActualizar, onAtras, onContinua
     const estado = seleccionados.get(lugar.id)
     const sinUbicacion = lugar.latitud === null || lugar.longitud === null
     return <article key={lugar.id} tabIndex={-1} ref={nodo => { if (nodo) tarjetas.current.set(lugar.id, nodo); else tarjetas.current.delete(lugar.id) }}
-      className={`lugar-tarjeta${activo === lugar.id ? ' lugar-activo' : ''}`}>
+      className={`lugar-tarjeta${activoVisible === lugar.id ? ' lugar-activo' : ''}`}>
       <div className="lugar-cabecera"><h3>{lugar.nombre}</h3>
         {estado && <span className={`prioridad prioridad-etiqueta ${estado}`}><span aria-hidden="true">{simbolosEstado[estado]}</span>{etiquetasEstado[estado]}</span>}
       </div>
@@ -231,10 +232,10 @@ export function ElegirLugares({ configuracion, onActualizar, onAtras, onContinua
         <div className="lugares-leyenda" aria-label="Prioridades en el mapa">{estados.map(estado =>
           <span key={estado} className={`prioridad prioridad-etiqueta ${estado}`}><span aria-hidden="true">{simbolosEstado[estado]}</span>{etiquetasEstado[estado]}</span>)}<span>+ Sin seleccionar</span></div>
         {error && !lugaresMapa.length ? <div className="mapa-estado-vacio"><p>No se han podido cargar los lugares en el mapa.</p><p>Pulsa «Reintentar» para volver a buscarlos.</p></div>
-          : <MapaSeleccionLugares lugares={lugaresMapa} selecciones={configuracion.selecciones} activo={activo}
+          : <MapaSeleccionLugares lugares={lugaresMapa} selecciones={configuracion.selecciones} activo={activoVisible}
             onActivar={setActivo} onVerTarjeta={verTarjeta} />}
         <p>Los marcadores muestran los resultados visibles y tu selección. Todavía no representan un recorrido.</p>
-        {activo && <button type="button" onClick={() => verTarjeta(activo)}>Ver tarjeta del lugar destacado</button>}
+        {activoVisible && <button type="button" onClick={() => verTarjeta(activoVisible)}>Ver tarjeta del lugar destacado</button>}
       </aside>
     </div>
     </div>

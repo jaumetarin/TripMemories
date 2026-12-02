@@ -1,3 +1,4 @@
+import { FotoLocal } from '../components/FotoLocal'
 import './Home.css'
 
 type HomeProps = {
@@ -14,7 +15,7 @@ export function Home({ onCrearItinerario, onVerViajes, onVerRecuerdos }: HomePro
   ]
   return <div className="inicio-rute">
     <section className="inicio-portada" aria-labelledby="inicio-titulo">
-      <img className="inicio-foto-principal" src="/images/home/hero.png" alt="Un grupo de viajeros junto al río en Liubliana" width="1570" height="1047" fetchPriority="high" />
+      <FotoLocal className="inicio-foto-principal" src="/images/home/hero.png" alt="Un grupo de viajeros junto al río en Liubliana" width="1570" height="1047" fetchPriority="high" sizes="100vw" />
       <aside className="inicio-definicion" aria-labelledby="definicion-ruta">
         <h2 id="definicion-ruta">Ruta</h2>
         <div><p>[Del fr. route]</p><ol>
@@ -28,7 +29,7 @@ export function Home({ onCrearItinerario, onVerViajes, onVerRecuerdos }: HomePro
     <section className="inicio-accesos" aria-label="Tu próxima ruta empieza aquí">
       <img className="inicio-pajaro inicio-pajaro-uno" src="/brand/bird.png" alt="" width="153" height="167" />
       <div className="inicio-tarjetas">{accesos.map(acceso => <button className="inicio-tarjeta" type="button" onClick={acceso.accion} key={acceso.titulo}>
-        <span className="inicio-tarjeta-foto"><img src={`/images/home/${acceso.foto}`} alt="" width={acceso.ancho} height={acceso.alto} loading="lazy" decoding="async" /></span>
+        <span className="inicio-tarjeta-foto"><FotoLocal src={`/images/home/${acceso.foto}`} alt="" width={acceso.ancho} height={acceso.alto} loading="lazy" decoding="async" sizes="(max-width: 760px) 100vw, 33vw" /></span>
         <span className="inicio-tarjeta-titulo">{acceso.titulo}</span>
       </button>)}</div>
       <img className="inicio-pajaro inicio-pajaro-dos" src="/brand/bird.png" alt="" width="153" height="167" />
