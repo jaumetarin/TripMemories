@@ -40,10 +40,18 @@ test('carrusel: adapta altura al expandir, avanzar y volver', async ({page}) => 
   await expect.poll(()=>list.evaluate(e=>e.clientHeight)).toBeGreaterThan(800)
   await page.getByRole('button',{name:'Actividades siguientes',exact:true}).click()
   await expect.poll(()=>list.evaluate(e=>e.clientHeight)).toBeLessThan(600)
+  await expect.poll(()=>list.evaluate(e=>e.scrollHeight-e.clientHeight)).toBeLessThanOrEqual(1)
+  await expect.poll(()=>list.evaluate(e=>e.scrollTop)).toBe(0)
   await page.getByRole('button',{name:'Actividades anteriores',exact:true}).click()
   await expect.poll(()=>list.evaluate(e=>e.clientHeight)).toBeGreaterThan(800)
   await list.getByText('Detalles de la actividad',{exact:true}).first().click()
   await expect.poll(()=>list.evaluate(e=>e.clientHeight)).toBeLessThan(600)
+  await expect.poll(()=>list.evaluate(e=>e.scrollHeight-e.clientHeight)).toBeLessThanOrEqual(1)
+  await page.setViewportSize({width:390,height:844})
+  await page.getByRole('button',{name:'Mapa',exact:true}).click()
+  await page.getByRole('button',{name:'Lista',exact:true}).click()
+  await expect.poll(()=>list.evaluate(e=>e.clientHeight)).toBeGreaterThan(200)
+  await expect.poll(()=>list.evaluate(e=>e.scrollHeight-e.clientHeight)).toBeLessThanOrEqual(1)
 })
 
 test('lugares: el filtro retira el destacado oculto y conserva las prioridades', async ({page}) => {
@@ -115,7 +123,7 @@ test('inicio: sirve fotos adaptadas y mantiene las acciones de navegación', asy
   await expect(page.getByRole('heading',{name:'Qué bien verte de nuevo.'})).toBeVisible()
 })
 
-test('configuración: recorre los pasos y genera una propuesta recuperándose de un error', async ({page}) => {
+for (const nuevo of [false, true]) test(`configuración ${nuevo ? 'nueva' : 'existente'}: genera, reintenta y muestra el estado de guardado`, async ({page}) => {
   let generated = 0
   await page.route('**/api/itinerarios/catalogo-preferencias', route=>route.fulfill({json:[{codigo:'ARTE',nombre:'Arte',subcategorias:[]},{codigo:'NATURALEZA',nombre:'Naturaleza',subcategorias:[]}]}))
   await page.route('**/api/itinerarios/opciones-gasto-distancia',route=>route.fulfill({json:{nivelesGasto:[{codigo:'MODERADO',nombre:'Moderado',descripcion:'Gasto moderado'}],distanciaMinimaKm:1,distanciaMaximaKm:20,pasoDistanciaKm:1,nivelGastoInicial:'MODERADO',distanciaInicialKm:5,significadoGasto:'Por actividad',significadoDistancia:'Desde el alojamiento'}}))
@@ -130,11 +138,23 @@ test('configuración: recorre los pasos y genera una propuesta recuperándose de
     expect(route.request().postDataJSON().destino).toEqual(config.destino)
     return route.fulfill(generated===1 ? {status:503,json:{mensaje:'Generación de prueba no disponible.'}} : {json:itinerary,headers:{'X-Itinerario-Id':'generacion-prueba'}})
   })
-  await open(page,'crear')
-  // Reconfiguring an existing trip starts with real values and traverses the same wizard.
+  let saves=0
+  await page.route(nuevo ? '**/api/viajes/desde-generacion/*' : `**/api/viajes/${id}/desde-generacion/*`,route=>{
+    saves++
+    return route.fulfill(saves===1 ? {status:503,json:{mensaje:'No se ha podido guardar la prueba.'}} : {json:{id,revision:2}})
+  })
+  await page.route('**/api/destinos?*',route=>route.fulfill({json:[config.destino]}))
+  await open(page,nuevo ? 'crear-nuevo' : 'crear')
+  if(nuevo) {
+    await page.getByRole('combobox').fill('Valencia')
+    await page.getByRole('option').first().click()
+    await page.locator('#fecha-llegada').fill('12/12/2027')
+    await page.locator('#fecha-salida').fill('12/12/2027')
+  }
   await page.getByRole('button',{name:'Continuar',exact:true}).click()
   await page.getByLabel('Continuar sin alojamiento',{exact:true}).check()
   await page.getByRole('button',{name:'Continuar',exact:true}).click()
+  if(nuevo) await page.getByRole('checkbox',{name:'Arte',exact:true}).check()
   await page.getByRole('button',{name:'Continuar',exact:true}).click()
   await expect(page.getByRole('heading',{name:'Tu selección (0/30)'})).toBeVisible()
   await page.getByRole('button',{name:'Continuar →',exact:true}).click()
@@ -143,7 +163,37 @@ test('configuración: recorre los pasos y genera una propuesta recuperándose de
   await expect(page.getByText('Generación de prueba no disponible.',{exact:true})).toBeVisible()
   await page.getByRole('button',{name:'Reintentar generación',exact:true}).click()
   await expect(page.getByRole('heading',{name:'Tu itinerario en Valencia'})).toBeVisible()
+  const status=page.locator('.resultado-estado-guardado')
+  await expect(status).toContainText(nuevo ? 'Ruta sin guardar.' : 'Cambios sin guardar.')
+  await expect(page.locator('.resultado-guardar')).not.toHaveAttribute('open','')
   await page.locator('.resultado-guardar > summary').click()
-  await expect(page.getByRole('button',{name:'Guardar cambios',exact:true})).toBeEnabled()
+  const save=page.getByRole('button',{name:nuevo ? 'Guardar viaje' : 'Guardar cambios',exact:true})
+  await save.click()
+  await expect(page.getByRole('alert')).toContainText('No se ha podido guardar la prueba.')
+  await expect(status).toContainText(nuevo ? 'Ruta sin guardar.' : 'Cambios sin guardar.')
+  await save.click()
+  await expect(status).toHaveText('Ruta guardada en Mis viajes.')
+  await page.locator('.resultado-guardar > summary').click()
+  await expect(status).toBeVisible()
   expect(generated).toBe(2)
+  expect(saves).toBe(2)
+})
+
+
+test('álbumes: portadas predeterminadas ligeras y miniaturas privadas intactas', async ({page}) => {
+  const privatePhoto='44444444-4444-4444-8444-444444444444'
+  await page.route(`**/api/fotos/${privatePhoto}/miniatura`,route=>route.fulfill({path:'public/brand/bird.png',contentType:'image/png'}))
+  await page.route('**/api/albumes',route=>route.fulfill({json:[
+    {id,viajeId:id,titulo:'Valencia',viajeTitulo:'Viaje de prueba',destino:'Valencia',fechaInicio:null,fechaFin:null,fotos:0,portadaId:null,viajeEliminado:false,eliminando:false},
+    {id:'55555555-5555-4555-8555-555555555555',viajeId:id,titulo:'Privado',viajeTitulo:'Otro viaje',destino:'Madrid',fechaInicio:null,fechaFin:null,fotos:1,portadaId:privatePhoto,viajeEliminado:false,eliminando:false}
+  ]}))
+  const images=[]
+  page.on('request',req=>{if(req.resourceType()==='image') images.push(req.url())})
+  await open(page,'recuerdos')
+  const cover=page.locator('.album-portada img').first()
+  await expect.poll(()=>cover.evaluate(e=>e.complete && e.naturalWidth>0)).toBe(true)
+  expect(await cover.evaluate(e=>e.currentSrc)).toContain('/images/optimized/revision/valencia-')
+  expect(await cover.evaluate(e=>e.currentSrc)).toContain('.webp')
+  await expect(page.locator('.album-portada img').nth(1)).toHaveAttribute('src',`/api/fotos/${privatePhoto}/miniatura`)
+  expect(images.filter(url=>url.includes('/images/') && url.endsWith('.png'))).toEqual([])
 })

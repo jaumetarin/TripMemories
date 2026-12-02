@@ -464,6 +464,10 @@ export function CrearItinerario({ onVolver, onVerViajes, viajeInicial }: CrearIt
         <div className="resultado-itinerario" hidden={paso !== 'resultado'}>
           <button className="boton-volver" type="button" onClick={mostrarResumen}>← Volver al resumen</button>
           {resultadoReutilizado && <p className="resultado-nota" role="status">Itinerario recuperado sin consumir una generación.</p>}
+          <p className="resultado-estado-guardado" role="status">{resultadoGuardado
+            ? 'Ruta guardada en Mis viajes.'
+            : destinoGuardado ? 'Cambios sin guardar. El viaje anterior se conserva hasta que guardes esta ruta.'
+              : 'Ruta sin guardar. Guárdala para encontrarla después en Mis viajes.'}</p>
           <details className="resultado-guardar"><summary>{destinoGuardado ? 'Guardar cambios del viaje' : 'Guardar ruta'}</summary>
           <GuardarViaje key={generacionId ?? 'sin-identificador'} generacionId={generacionId}
             tituloInicial={destinoGuardado?.titulo ?? `Viaje a ${configuracionConfirmada.destino.nombre}`}

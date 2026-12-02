@@ -208,14 +208,19 @@ function ContenidoDia({ dia, nombres, visitas, seleccionada, onSeleccionar, edic
     const ajustar = () => {
       cancelAnimationFrame(pendiente)
       pendiente = requestAnimationFrame(() => {
+        if (!lista.getClientRects().length) return
         const tarjetas = Array.from(lista.children) as HTMLElement[]
         const borde = lista.getBoundingClientRect().left + lista.clientLeft
         const visible = tarjetas.reduce<HTMLElement | null>((actual, tarjeta) =>
           !actual || Math.abs(tarjeta.getBoundingClientRect().left - borde) < Math.abs(actual.getBoundingClientRect().left - borde) ? tarjeta : actual, null)
         if (visible) {
+          tarjetas.forEach(tarjeta => tarjeta.toggleAttribute('data-fuera-vista', tarjeta !== visible))
           const estilo = getComputedStyle(lista)
           const marco = lista.offsetHeight - lista.clientHeight
-          lista.style.height = `${visible.getBoundingClientRect().height + parseFloat(estilo.paddingTop) + parseFloat(estilo.paddingBottom) + marco}px`
+          const altura = visible.getBoundingClientRect().height
+          lista.style.setProperty('--ruta-altura-tarjeta', `${altura}px`)
+          lista.style.height = `${altura + parseFloat(estilo.paddingTop) + parseFloat(estilo.paddingBottom) + marco}px`
+          if (lista.scrollTop) lista.scrollTop = 0
         }
       })
     }
@@ -228,6 +233,8 @@ function ContenidoDia({ dia, nombres, visitas, seleccionada, onSeleccionar, edic
       observador.disconnect()
       lista.removeEventListener('scroll', ajustar)
       lista.style.removeProperty('height')
+      lista.style.removeProperty('--ruta-altura-tarjeta')
+      Array.from(lista.children).forEach(tarjeta => tarjeta.removeAttribute('data-fuera-vista'))
     }
   }, [dia, destinoFotos])
   function desplazar(sentido: number) {

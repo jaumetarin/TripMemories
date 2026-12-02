@@ -39,3 +39,10 @@ Actualización de la revisión de PR (2026-12-02)
 - Las pruebas usan componentes reales y respuestas simuladas. El recorrido de configuración parte de un viaje precargado y no verifica búsqueda externa de destinos, correo real ni proveedores de rutas.
 - npm run lint y npm run build correctos; persiste el aviso ya conocido del paquete principal >500 kB. git diff --check correcto.
 - .github/workflows/frontend.yml ejecuta estas comprobaciones en PR y en main.
+
+Segunda revisión de PR (2026-12-02)
+- Las tarjetas fuera de vista se recortan a la altura de la visible sin cerrar sus detalles ni desmontarlas. El carrusel no ofrece desplazamiento vertical sobrante; conserva el desplazamiento horizontal suave y funciona al alternar Lista/Mapa.
+- Las portadas por defecto de Mis recuerdos usan FotoLocal y tamaños adaptados a sus columnas; las miniaturas privadas siguen utilizando su API.
+- El resultado muestra siempre Ruta sin guardar, Cambios sin guardar o Ruta guardada en Mis viajes, incluso con el panel de guardado cerrado. Solo cambia a guardada tras la confirmación de la API; un fallo mantiene el estado pendiente.
+- Pruebas ampliadas para rutas nuevas y existentes, error/reintento de guardado, portadas y carrusel sin altura desplazable residual, en escritorio y móvil. Todos los datos de las pruebas son aislados.
+- Validación final: 16 pruebas de navegador superadas; lint, compilación y git diff --check correctos. Persiste el aviso conocido del paquete principal >500 kB.

@@ -4,6 +4,7 @@
 .crear-viaje-resultado .crear-intro h1 { font-size: 2rem; }
 .resultado-itinerario { margin-top: 24px; }
 .resultado-itinerario > .resultado-nota { font-size: .75rem; line-height: 1.7; margin-bottom: 22px; }
+.resultado-estado-guardado { font-size: .8rem; line-height: 1.6; margin-bottom: 12px; color: var(--rute-ink); }
 .resultado-guardar { margin-top: 22px; }
 .resultado-guardar > summary { display: list-item; width: fit-content; padding: 12px 24px; border: var(--rute-border); border-radius: 28px; background: var(--rute-orange); color: var(--rute-ink); font-size: .9rem; cursor: pointer; }
 .resultado-guardar .guardar-viaje { margin-top: 18px; border: var(--rute-border); border-radius: 26px; background: var(--rute-cream); }

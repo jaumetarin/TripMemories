@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { SubmitEvent } from 'react'
 import { Aviso } from '../components/Aviso'
 import { fotoDestino } from '../fotosDestino'
+import { FotoLocal } from '../components/FotoLocal'
 import { Icon } from '../assets/Icon'
 import { abrirAlbum, descargarFoto, eliminarAlbum, eliminarFoto, listarAlbumes, megabytes, subirFoto, urlMiniatura, urlOriginal } from '../recuerdos'
 import type { Album, ContenidoAlbum, Foto } from '../recuerdos'
@@ -245,7 +246,7 @@ export function MisRecuerdos({ viajeInicialId, onVerViajes }: Props) {
       </>}
     </> : error && albumes.length === 0 ? <div className="recuerdos-vacio"><Icon name="album" /><h2>No hemos podido cargar tus álbumes.</h2><p>Vuelve a intentarlo para consultar tus recuerdos.</p><button className="boton boton-secundario" type="button" onClick={() => void actualizar()}>Reintentar carga</button></div> : albumes.length === 0 ? <div className="recuerdos-vacio"><Icon name="album" /><h2>Aún no tienes álbumes.</h2><p>Al guardar un nuevo viaje se creará su álbum privado. Los álbumes eliminados no se recuperan automáticamente.</p><button className="boton boton-primario" type="button" onClick={onVerViajes}>Ir a Mis viajes</button></div>
       : <ul className="recuerdos-albumes">{albumes.map(a => <li key={a.id}><button type="button" className="album-tarjeta" aria-label={`Abrir álbum de ${a.viajeTitulo}`} disabled={ocupado || a.eliminando} onClick={() => void abrir(a.id)}>
-        <div className="album-portada">{a.portadaId ? <ImagenFoto key={`${a.portadaId}:${revisionFotos}`} foto={{ id:a.portadaId,nombre:a.titulo }} portada /> : fotoDestino(a.destino) ? <img src={fotoDestino(a.destino)} alt="" loading="lazy" /> : <Icon name="album" />}</div>
+        <div className="album-portada">{a.portadaId ? <ImagenFoto key={`${a.portadaId}:${revisionFotos}`} foto={{ id:a.portadaId,nombre:a.titulo }} portada /> : fotoDestino(a.destino) ? <FotoLocal src={fotoDestino(a.destino)} alt="" loading="lazy" sizes="(max-width: 480px) 100vw, (max-width: 760px) 50vw, (max-width: 1000px) 33vw, 25vw" /> : <Icon name="album" />}</div>
         <div className="album-descripcion"><h2><Icon name="ubicacion" />{a.destino || a.titulo}<Icon name="sumar" /></h2><span className="etiqueta-viaje">{a.viajeEliminado ? 'Viaje eliminado: ' : 'Viaje: '}{a.viajeTitulo}</span><p className="album-fechas">{fecha(a.fechaInicio)}{a.fechaFin !== a.fechaInicio && ` — ${fecha(a.fechaFin)}`}</p><span>{a.eliminando ? 'Eliminación pendiente' : `${a.fotos} ${a.fotos === 1 ? 'foto' : 'fotos'} · Álbum privado`}</span></div></button>
         <button className="boton recuerdo-peligro album-borrar" type="button" disabled={ocupado} onClick={() => confirmarAlbum(a)} aria-label={`${a.eliminando ? 'Reintentar eliminación del álbum' : 'Eliminar álbum'} de ${a.viajeTitulo}`}>
           {a.eliminando ? 'Reintentar eliminación' : 'Eliminar álbum'}</button></li>)}</ul>}
