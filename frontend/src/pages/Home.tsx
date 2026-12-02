@@ -1,5 +1,3 @@
-import { Icon } from '../assets/Icon'
-import { TravelIllustration } from '../assets/TravelIllustration'
 import './Home.css'
 
 type HomeProps = {
@@ -9,58 +7,31 @@ type HomeProps = {
 }
 
 export function Home({ onCrearItinerario, onVerViajes, onVerRecuerdos }: HomeProps) {
-  return (
-    <>
-      <section className="bienvenida" aria-labelledby="titulo-inicio">
-        <div>
-          <p className="antetitulo">TU ESPACIO PARA VIAJAR</p>
-          <h1 id="titulo-inicio">Lo mejor está por venir.</h1>
-          <p className="subtitulo">Un lugar para planear tus viajes. Y volver a vivirlos.</p>
-        </div>
-        <span className="sello-bienvenida">
-          <span aria-hidden="true" /> Una nueva aventura te espera
-        </span>
-      </section>
-
-      <section className="hero-viaje" aria-labelledby="titulo-aventura">
-        <div className="hero-texto">
-          <span className="insignia"><Icon name="brujula" /> Tu próximo capítulo</span>
-          <h2 id="titulo-aventura">Todo empieza<br />con un destino.</h2>
-          <p>Ese lugar que tienes en mente puede ser tu próxima gran historia. Empieza a darle forma.</p>
-          <button className="boton boton-primario" type="button" onClick={onCrearItinerario}>
-            Crear mi itinerario <Icon name="flecha" />
-          </button>
-          <span className="hero-nota">A tu ritmo. A tu manera.</span>
-        </div>
-        <div className="hero-ilustracion"><TravelIllustration /></div>
-      </section>
-
-      <section className="colecciones" aria-labelledby="titulo-colecciones">
-        <div className="titulo-seccion">
-          <h2 id="titulo-colecciones">Tu mundo, en un solo lugar.</h2>
-          <p>Cada destino. Cada recuerdo.</p>
-        </div>
-        <div className="tarjetas-coleccion">
-          <button className="tarjeta-coleccion" type="button" onClick={onVerViajes}>
-            <span className="icono-coleccion"><Icon name="maleta" /></span>
-            <span className="texto-coleccion">
-              <strong>Mis viajes</strong>
-              <span>De la primera idea al último día.</span>
-              <span className="enlace-tarjeta">Explorar mis viajes <Icon name="derecha" /></span>
-            </span>
-            <span className="mini-ruta" aria-hidden="true"><span /><i /><span /></span>
-          </button>
-          <button className="tarjeta-coleccion" type="button" onClick={onVerRecuerdos}>
-            <span className="icono-coleccion icono-ambar"><Icon name="album" /></span>
-            <span className="texto-coleccion">
-              <strong>Mis recuerdos</strong>
-              <span>Los momentos que se quedan contigo.</span>
-              <span className="enlace-tarjeta">Abrir mis recuerdos <Icon name="derecha" /></span>
-            </span>
-            <span className="mini-album" aria-hidden="true"><span /><span /><span /></span>
-          </button>
-        </div>
-      </section>
-    </>
-  )
+  const accesos = [
+    { titulo: 'Crear viaje', foto: 'crear-viaje.png', ancho: 2048, alto: 1371, accion: onCrearItinerario },
+    { titulo: 'Mis viajes', foto: 'mis-viajes.png', ancho: 1536, alto: 2048, accion: onVerViajes },
+    { titulo: 'Mis recuerdos', foto: 'mis-recuerdos.png', ancho: 2048, alto: 1430, accion: onVerRecuerdos },
+  ]
+  return <div className="inicio-rute">
+    <section className="inicio-portada" aria-labelledby="inicio-titulo">
+      <img className="inicio-foto-principal" src="/images/home/hero.png" alt="Un grupo de viajeros junto al río en Liubliana" width="1570" height="1047" fetchPriority="high" />
+      <aside className="inicio-definicion" aria-labelledby="definicion-ruta">
+        <h2 id="definicion-ruta">Ruta</h2>
+        <div><p>[Del fr. route]</p><ol>
+          <li>Itinerario para el viaje.</li>
+          <li>Camino o dirección que se toma para un propósito.</li>
+          <li>Organización que permite disfrutar al máximo de un lugar :)</li>
+        </ol></div>
+      </aside>
+      <h1 id="inicio-titulo">Vayas donde vayas,<br />que haya una <strong>ruta.</strong></h1>
+    </section>
+    <section className="inicio-accesos" aria-label="Tu próxima ruta empieza aquí">
+      <img className="inicio-pajaro inicio-pajaro-uno" src="/brand/bird.png" alt="" width="153" height="167" />
+      <div className="inicio-tarjetas">{accesos.map(acceso => <button className="inicio-tarjeta" type="button" onClick={acceso.accion} key={acceso.titulo}>
+        <span className="inicio-tarjeta-foto"><img src={`/images/home/${acceso.foto}`} alt="" width={acceso.ancho} height={acceso.alto} loading="lazy" decoding="async" /></span>
+        <span className="inicio-tarjeta-titulo">{acceso.titulo}</span>
+      </button>)}</div>
+      <img className="inicio-pajaro inicio-pajaro-dos" src="/brand/bird.png" alt="" width="153" height="167" />
+    </section>
+  </div>
 }

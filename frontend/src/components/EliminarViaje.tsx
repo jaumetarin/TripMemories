@@ -12,8 +12,10 @@ export function EliminarViaje({ viaje, onCancelar, onEliminado }: {
   const [ocupado, setOcupado] = useState(false), [error, setError] = useState('')
   useEffect(() => {
     const elemento = dialogo.current
+    const anterior = document.activeElement instanceof HTMLElement ? document.activeElement : null
     elemento?.showModal()
-    return () => { peticion.current?.abort(); elemento?.close() }
+    elemento?.querySelector<HTMLButtonElement>('button')?.focus()
+    return () => { peticion.current?.abort(); elemento?.close(); if (anterior?.isConnected) anterior.focus({ preventScroll: true }) }
   }, [])
 
   async function confirmar() {

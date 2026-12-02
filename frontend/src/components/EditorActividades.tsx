@@ -3,13 +3,16 @@ import type { BloqueItinerario, DiaItinerario } from '../api'
 import type { ViajeGuardado } from '../viajes'
 import type { AlternativasEdicion, DiaEditable, EstadoEdicion, IncidenciaEdicion, VisitaEditable } from '../edicion'
 import { eliminarVisita, guardarEdicion, iniciarEdicion, obtenerAlternativas, recalcularEdicion, recuperarEdicion, reordenarVisitas, restaurarVisita, sustituirVisita } from '../edicion'
+import { useConfirmacion } from './useConfirmacion'
 import ItinerarioPorDias from './ItinerarioPorDias'
+import '../pages/ResultadoItinerario.css'
 import './EditorActividades.css'
 
 type Props = { viaje: ViajeGuardado; onCerrar: () => void; onGuardado: () => void }
 const costes = { FREE: 'Gratuito', LOW: 'Coste bajo', MEDIUM: 'Coste moderado', HIGH: 'Coste alto', UNKNOWN: 'Precio por confirmar' }
 const formatoFecha = (fecha: string) => fecha.split('-').reverse().join('/')
 export function EditorActividades({ viaje, onCerrar, onGuardado }: Props) {
+  const confirmacion = useConfirmacion()
   const [estado, setEstado] = useState<EstadoEdicion | null>(null)
   const [ocupado, setOcupado] = useState(true)
   const [operacion, setOperacion] = useState('Abriendo tu itinerario…')
@@ -39,6 +42,7 @@ export function EditorActividades({ viaje, onCerrar, onGuardado }: Props) {
     if (!focoTrasCambio.current || ocupado) return
     const destino = [...(zona.current?.querySelectorAll<HTMLButtonElement>('[data-editor-id]') ?? [])]
       .find(elemento => elemento.dataset.editorId === focoTrasCambio.current && !elemento.disabled)
+    destino?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
     destino?.focus({ preventScroll: true })
     focoTrasCambio.current = null
   }, [estado, moviendo, opciones, ocupado])
@@ -78,12 +82,12 @@ export function EditorActividades({ viaje, onCerrar, onGuardado }: Props) {
     focoTrasCambio.current = foco ?? null
     setEstado(datos); setOpciones(null); setMoviendo(null); setAceptarAvisos(false); setMensaje(texto)
   }
-  function cerrar() {
-    if (!pendiente || window.confirm('¿Descartar todos los cambios pendientes? El viaje guardado se conservará.')) onCerrar()
+  async function cerrar() {
+    if (!pendiente || await confirmacion.pedir({ titulo: '¿Descartar los cambios?', mensaje: 'Se descartará el borrador. El viaje guardado se conservará.', accion: 'Descartar cambios', destructiva: true })) onCerrar()
   }
-  function eliminar(visita: VisitaEditable) {
+  async function eliminar(visita: VisitaEditable) {
     if (!estado) return
-    if (visita.obligatorio && !window.confirm('Esta visita es obligatoria. Si la eliminas quedará incumplida, aunque conservará su prioridad. Puedes deshacerlo antes de guardar. ¿Eliminarla del borrador?')) return
+    if (visita.obligatorio && !await confirmacion.pedir({ titulo: '¿Quitar esta visita obligatoria?', mensaje: 'Su prioridad se conservará, pero quedará incumplida en el borrador. Podrás deshacerlo antes de guardar.', accion: 'Quitar del borrador', destructiva: true })) return
     void ejecutar('Quitando la visita y ajustando el recorrido…', async signal => {
       const datos = await eliminarVisita(viaje.resumen.id, estado, visita.actividadId, signal)
       if (!signal.aborted) actualizar(datos, `${visita.candidato.lugar.nombre} eliminada. Puedes deshacerlo.`, visita.actividadId)
@@ -137,10 +141,10 @@ export function EditorActividades({ viaje, onCerrar, onGuardado }: Props) {
   function deVisita(i: IncidenciaEdicion, visita: VisitaEditable) {
     return i.actividadId === visita.actividadId || i.lugarId === visita.candidato.lugar.id
   }
-  function controles(visita: VisitaEditable, dia: DiaEditable) {
+  function controles(visita: VisitaEditable, dia: DiaEditable, mostrarDatos = true) {
     const indice = dia.visitas.findIndex(v => v.actividadId === visita.actividadId)
     return <div className="editor-controles">
-      <div className="editor-datos"><span>{visita.candidato.duracionMinutos} min · {costes[visita.candidato.coste]}</span>{visita.obligatorio && <strong className="editor-obligatoria">Obligatoria</strong>}</div>
+      {(mostrarDatos || visita.obligatorio) && <div className="editor-datos">{mostrarDatos && <span>{visita.candidato.duracionMinutos} min · {costes[visita.candidato.coste]}</span>}{visita.obligatorio && <strong className="editor-obligatoria">Obligatoria</strong>}</div>}
       {avisos(estado?.propuesta.incidencias.filter(i => (!i.dia || i.dia === dia.fecha) && deVisita(i, visita)) ?? [])}
       <div className="editor-acciones" role="group" aria-label={'Editar ' + visita.candidato.lugar.nombre}>
         <button className="boton editor-arrastrar" type="button" disabled={ocupado || dia.visitas.length < 2} draggable={!ocupado && dia.visitas.length > 1}
@@ -156,7 +160,7 @@ export function EditorActividades({ viaje, onCerrar, onGuardado }: Props) {
         <label>¿Dónde quieres colocarla?<select autoFocus disabled={ocupado} value={moviendo.posicion} onChange={e => setMoviendo({ actividad: visita.actividadId, posicion: Number(e.target.value) })}>
           {dia.visitas.map((otra, posicion) => <option key={otra.actividadId} value={posicion}>{posicion + 1}. {posicion === indice ? 'Posición actual' : (posicion < indice ? 'Antes de ' : 'Después de ') + otra.candidato.lugar.nombre}</option>)}
         </select></label>
-        <button className="boton boton-primario" type="button" disabled={ocupado || moviendo.posicion === indice} onClick={() => mover(dia, visita.actividadId, moviendo.posicion)}>Mover aquí</button>
+        <button className="boton boton-acento" type="button" disabled={ocupado || moviendo.posicion === indice} onClick={() => mover(dia, visita.actividadId, moviendo.posicion)}>Mover aquí</button>
         <button className="boton" type="button" onClick={() => { focoTrasCambio.current = visita.actividadId; setMoviendo(null) }}>Cancelar movimiento</button>
       </div>}
       {opciones?.actividad === visita.actividadId && <section className="editor-alternativas" aria-label={'Alternativas a ' + visita.candidato.lugar.nombre}>
@@ -167,7 +171,7 @@ export function EditorActividades({ viaje, onCerrar, onGuardado }: Props) {
           const diferencia = c.duracionMinutos - visita.candidato.duracionMinutos
           return <li key={c.lugar.id}><h5>{c.lugar.nombre}</h5><p>{c.duracionMinutos} min · {costes[c.coste]} · {diferencia === 0 ? 'Misma duración' : `${Math.abs(diferencia)} min ${diferencia > 0 ? 'más' : 'menos'}`}</p>
             <p>{c.motivo}</p>{c.horario && <p>Horario: {c.horario}</p>}
-            <button className="boton boton-primario" type="button" disabled={ocupado} onClick={() => elegir(visita, c.lugar.id)} aria-label={'Elegir ' + c.lugar.nombre}>Elegir esta actividad</button></li>
+            <button className="boton boton-acento" type="button" disabled={ocupado} onClick={() => elegir(visita, c.lugar.id)} aria-label={'Elegir ' + c.lugar.nombre}>Elegir esta actividad</button></li>
         })}</ul>
         <button className="boton" type="button" disabled={ocupado} onClick={() => { focoTrasCambio.current = visita.actividadId; setOpciones(null); setMensaje('Se conserva la actividad actual.') }}>Conservar la actual</button>
       </section>}
@@ -176,7 +180,7 @@ export function EditorActividades({ viaje, onCerrar, onGuardado }: Props) {
   function tarjeta(bloque: BloqueItinerario, fechaDia: string) {
     const dia = estado?.dias.find(d => d.fecha === fechaDia)
     const visita = dia?.visitas.find(v => v.candidato.lugar.id === bloque.candidato?.lugar.id)
-    return visita && dia ? controles(visita, dia) : null
+    return visita && dia ? controles(visita, dia, false) : null
   }
   function pieDia(dia: DiaItinerario) {
     const editable = estado?.dias.find(d => d.fecha === dia.fecha)
@@ -198,16 +202,18 @@ export function EditorActividades({ viaje, onCerrar, onGuardado }: Props) {
   const conflictos = incidencias.filter(i => i.nivel === 'CONFLICTO')
   const advertencias = incidencias.filter(i => i.nivel === 'AVISO')
   const consejos = estado?.propuesta.itinerario.advertencias.filter(a => !incidencias.some(i => a === `Edición: ${i.mensaje}`)) ?? []
-  return <section ref={zona} className="editor-actividades" aria-labelledby="editor-titulo">
+  return <section ref={zona} className="editor-actividades resultado-itinerario" aria-labelledby="editor-titulo">
+    {confirmacion.dialogo}
     <p className="antetitulo">TU VIAJE, A TU MANERA</p>
-    <h1 id="editor-titulo" tabIndex={-1} ref={titulo}>{viaje.resumen.titulo}</h1>
+    <h1 id="editor-titulo" tabIndex={-1} ref={titulo}>Editar actividades</h1>
+    <p className="editor-nombre">{viaje.resumen.titulo}</p>
     <p className="editor-intro">Edita directamente cada visita. Horarios, trayectos y mapa se actualizan al hacer un cambio.</p>
-    <p className="editor-ayuda">Pulsa «Mover» para elegir una posición o arrastra su control hasta otra visita del mismo día. Puedes deshacer las eliminaciones antes de guardar.</p>
+    <details className="editor-instrucciones"><summary>Cómo editar tu ruta</summary><p>Pulsa «Mover» para elegir una posición o arrastra su control hasta otra visita del mismo día. Puedes deshacer las eliminaciones antes de guardar.</p><p>Los cambios se preparan en un borrador. El viaje guardado solo se actualiza al pulsar «Guardar cambios».</p></details>
     {error && <p className="viajes-error" role="alert" tabIndex={-1} ref={aviso}>{error}</p>}
     {error && estado && <button className="boton" type="button" disabled={ocupado} onClick={() => {
       void ejecutar('Recuperando tus cambios…', async signal => { const datos = await recuperarEdicion(viaje.resumen.id, viaje.resumen.revision, signal); if (!signal.aborted) actualizar(datos, 'Borrador recuperado. Puedes continuar editando.') })
     }}>Recuperar cambios pendientes</button>}
-    <p className="editor-estado" role="status" aria-live="polite">{ocupado ? operacion : mensaje || 'El viaje guardado se conserva hasta que pulses «Guardar cambios».'}</p>
+    <p className="editor-estado" role="status" aria-live="polite">{ocupado ? operacion : mensaje}</p>
     {!estado && !ocupado && <button className="boton" type="button" onClick={() => { setOcupado(true); setError(''); setReintento(v => v + 1) }}>Reintentar</button>}
     {estado && <>
       {consejos.length > 0 && <details className="itinerario-aviso"><summary>Consejos de tu viaje</summary><ul>{consejos.map((consejo, indice) => <li key={indice}>{consejo}</li>)}</ul></details>}
@@ -219,7 +225,7 @@ export function EditorActividades({ viaje, onCerrar, onGuardado }: Props) {
             {revisandoAvisos ? 'Ocultar avisos' : conflictos.length ? `Revisar conflictos (${conflictos.length})` : `Revisar avisos (${advertencias.length})`}
           </button>}
           <button className="boton" type="button" disabled={ocupado} onClick={cerrar} aria-label={pendiente ? 'Descartar cambios' : 'Volver a Mis viajes'}>{pendiente ? 'Descartar' : 'Volver'}</button>
-          <button className="boton boton-primario" type="button" disabled={ocupado || !pendiente || conflictos.length > 0 || advertencias.length > 0 && !aceptarAvisos} onClick={guardar}>Guardar cambios</button>
+          <button className="boton boton-acento" type="button" disabled={ocupado || !pendiente || conflictos.length > 0 || advertencias.length > 0 && !aceptarAvisos} onClick={guardar}>Guardar cambios</button>
         </div>
       </aside>
       <section id="editor-revision-avisos" ref={revisionAvisos} className="editor-revision" hidden={!revisandoAvisos || incidencias.length === 0} tabIndex={-1} aria-labelledby="editor-revision-titulo">
@@ -232,7 +238,7 @@ export function EditorActividades({ viaje, onCerrar, onGuardado }: Props) {
         }}>Reintentar recorridos</button>}
         {advertencias.length > 0 && <label className="editor-aceptacion"><input type="checkbox" checked={aceptarAvisos} disabled={ocupado} onChange={e => setAceptarAvisos(e.target.checked)} />He revisado los avisos y acepto guardar, incluidos los obligatorios incumplidos si los hay.</label>}
       </section>
-      <ItinerarioPorDias itinerario={estado.propuesta.itinerario} configuracion={viaje.configuracion}
+      <ItinerarioPorDias estiloRute itinerario={estado.propuesta.itinerario} configuracion={viaje.configuracion}
         origenTrazados={{ tipo: 'edicion', id: viaje.resumen.id, revision: estado.propuesta.revisionBase, propuestaId: estado.propuesta.propuestaId }} edicion={{
         fecha, onDia: nueva => { setFecha(nueva); setMoviendo(null); setOpciones(null) }, tarjeta, pieDia,
         resumenDia: fechaDia => {

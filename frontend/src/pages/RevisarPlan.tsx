@@ -2,7 +2,8 @@ import { useEffect, useRef } from 'react'
 import type { CategoriaPreferencia, ConfiguracionItinerario, ConsumoGeneracion, OpcionesGastoDistancia } from '../api'
 import { Icon } from '../assets/Icon'
 import { estadosLugar, etiquetasEstado, simbolosEstado } from '../components/estadosLugar'
-import { PantallaCarga } from '../components/PantallaCarga'
+import { MapaDestino } from '../components/MapaDestino'
+import { GenerandoItinerario } from '../components/GenerandoItinerario'
 import '../components/PrioridadLugar.css'
 import './RevisarPlan.css'
 
@@ -39,6 +40,10 @@ export function RevisarPlan({ configuracion, confirmada, confirmando, errorConfi
   generando, errorGeneracion, problemasObligatorios, itinerarioDisponible, catalogo,
   opcionesGastoDistancia, consumo, cargandoConsumo, errorConsumo, onActualizarConsumo,
   onEditar, onAtras, onConfirmar, onGenerar }: Props) {
+  const titulo = useRef<HTMLHeadingElement>(null)
+  useEffect(() => { titulo.current?.focus() }, [])
+  const errorConfirmacionRef = useRef<HTMLParagraphElement>(null)
+  useEffect(() => { if (errorConfirmacion && !confirmando) errorConfirmacionRef.current?.focus() }, [errorConfirmacion, confirmando])
   const errorGeneracionRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -54,6 +59,8 @@ export function RevisarPlan({ configuracion, confirmada, confirmando, errorConfi
     preferencias,
     ritmo,
   } = configuracion
+  const ciudad = destino.nombre.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+  const foto = ['valencia', 'madrid', 'milan', 'berlin'].find(nombre => ciudad === nombre)
   const nombreCategoria = (codigo: string) => catalogo.find(categoria => categoria.codigo === codigo)?.nombre ?? codigo
   const nombreSubcategoria = (codigo: string) => catalogo.flatMap(categoria => categoria.subcategorias)
     .find(subcategoria => subcategoria.codigo === codigo)?.nombre ?? codigo
@@ -67,7 +74,7 @@ export function RevisarPlan({ configuracion, confirmada, confirmando, errorConfi
   ].filter(Boolean)
 
   const apartados: { campo: CampoPlan; titulo: string; valores: string[]; ayuda?: string }[] = [
-    { campo: 'destino', titulo: 'Destino', valores: [[destino.nombre, destino.region, destino.pais].filter(Boolean).join(', ')] },
+    { campo: 'destino', titulo: 'Destino', valores: [[...new Set([destino.nombre, destino.region, destino.pais].filter(Boolean))].join(', ')] },
     { campo: 'fechas', titulo: 'Fechas', valores: [
       'Del ' + mostrarFecha(disponibilidad.llegada) + ' al ' + mostrarFecha(disponibilidad.salida)
       + ' · ' + disponibilidad.duracionDias + (disponibilidad.duracionDias === 1 ? ' día' : ' días'),
@@ -112,10 +119,15 @@ export function RevisarPlan({ configuracion, confirmada, confirmando, errorConfi
     ], ayuda: 'La franja de comida se reserva completa. El margen se suma al trayecto a pie.' },
   ]
 
-  if (generando) return <div className="revision-plan"><PantallaCarga tipo="itinerario" destino={destino.nombre} enfocar /></div>
+  if (generando) return <GenerandoItinerario destino={destino.nombre} />
 
   return (
     <div className="revision-plan" aria-busy={confirmando}>
+      <p className="destino-antetitulo">PASO 5 DE 5</p>
+      <h1 ref={titulo} id="crear-titulo" tabIndex={-1}>Revisar itinerario</h1>
+      <p className="revision-introduccion">Todo listo para dar forma a tu viaje. Revisa los detalles antes de continuar.</p>
+      <div className="revision-resumen">
+        <div className="revision-portada">{foto ? <img src={`/images/revision/${foto}.png`} alt={`Vista de ${destino.nombre}`} /> : <MapaDestino destino={destino} />}</div>
       <div className="revision-tarjetas" aria-label="Detalles del plan">
         {apartados.map(apartado => (
           <section className="revision-tarjeta" key={apartado.campo} aria-labelledby={'revision-' + apartado.campo}>
@@ -135,6 +147,7 @@ export function RevisarPlan({ configuracion, confirmada, confirmando, errorConfi
         ))}
       </div>
 
+      </div>
       <p className="revision-nota"><Icon name="informacion" />
         <span>Confirma los datos de este resumen. Si editas algún apartado, tendrás que confirmar de nuevo. El viaje todavía no se guarda.</span>
       </p>
@@ -143,7 +156,7 @@ export function RevisarPlan({ configuracion, confirmada, confirmando, errorConfi
           ? 'Configuración confirmada. Estos son los últimos valores validados para tu itinerario.'
           : 'Configuración pendiente de confirmar.'}
       </div>
-      {errorConfirmacion && <p className="error-viaje" role="alert">{errorConfirmacion}</p>}
+      {errorConfirmacion && <p ref={errorConfirmacionRef} tabIndex={-1} className="error-viaje" role="alert">{errorConfirmacion}</p>}
       {errorGeneracion && <div className="error-viaje" role="alert" ref={errorGeneracionRef} tabIndex={-1}>
         <p>{errorGeneracion}</p>
         {problemasObligatorios.length > 0 && <>
@@ -172,9 +185,9 @@ export function RevisarPlan({ configuracion, confirmada, confirmando, errorConfi
         </button>}
       </div>
       <div className="revision-acciones">
-        <button className="boton revision-atras" type="button" disabled={confirmando || generando} onClick={onAtras}>← Atrás</button>
+        <button className="boton boton-secundario revision-atras" type="button" disabled={confirmando || generando} onClick={onAtras}>Atrás</button>
         {confirmada ? (
-          <button className="boton boton-primario" type="button"
+          <button className="boton boton-acento" type="button"
             disabled={generando || problemasObligatorios.length > 0 || !itinerarioDisponible && (cargandoConsumo || !consumo || consumo.enCurso)} onClick={onGenerar}>
             {generando ? 'Generando itinerario…' : itinerarioDisponible ? 'Ver itinerario'
               : problemasObligatorios.length > 0 ? 'Revisa los lugares obligatorios'
@@ -182,7 +195,7 @@ export function RevisarPlan({ configuracion, confirmada, confirmando, errorConfi
               : errorGeneracion ? 'Reintentar generación' : 'Generar itinerario'} <Icon name="flecha" />
           </button>
         ) : (
-          <button className="boton boton-primario" type="button" disabled={confirmando} onClick={onConfirmar}>
+          <button className="boton boton-acento" type="button" disabled={confirmando} onClick={onConfirmar}>
             {confirmando ? 'Confirmando…' : errorConfirmacion ? 'Reintentar confirmación' : 'Confirmar configuración'} <Icon name="flecha" />
           </button>
         )}

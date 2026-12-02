@@ -1,0 +1,58 @@
+.crear-viaje.crear-viaje-resultado { max-width: 1180px; padding-bottom: 65px; }
+.crear-viaje-resultado .crear-intro { text-align: left; }
+.crear-viaje-resultado .crear-intro .antetitulo { display: none; }
+.crear-viaje-resultado .crear-intro h1 { font-size: 2rem; }
+.resultado-itinerario { margin-top: 24px; }
+.resultado-itinerario > .resultado-nota { font-size: .75rem; line-height: 1.7; margin-bottom: 22px; }
+.resultado-guardar { margin-top: 22px; }
+.resultado-guardar > summary { display: list-item; width: fit-content; padding: 12px 24px; border: var(--rute-border); border-radius: 28px; background: var(--rute-orange); color: var(--rute-ink); font-size: .9rem; cursor: pointer; }
+.resultado-guardar .guardar-viaje { margin-top: 18px; border: var(--rute-border); border-radius: 26px; background: var(--rute-cream); }
+.resultado-guardar .guardar-viaje h2 { font-size: 1.3rem; }
+.resultado-guardar .guardar-viaje p { font-size: .8rem; }
+.resultado-guardar .guardar-viaje input { min-width: 0; border: var(--rute-border); border-radius: 28px; min-height: 44px; }
+.resultado-guardar .guardar-viaje .boton-primario { background: var(--rute-orange); border-color: var(--rute-line); color: var(--rute-ink); }
+.resultado-guardar .guardar-viaje .boton:not(.boton-primario) { background: var(--rute-blue); border-color: var(--rute-line); color: var(--rute-ink); }
+.resultado-itinerario .resultado-vistas { border-bottom: var(--rute-border); padding-bottom: 16px; margin-top: 26px; }
+.resultado-itinerario .resultado-vistas button { padding: 10px 16px; font: inherit; font-size: .85rem; border: var(--rute-border); border-radius: 26px; background: white; color: inherit; }
+.resultado-itinerario .resultado-vistas button[aria-current] { background: var(--rute-cream); }
+.resultado-itinerario .itinerario-por-dias { margin-top: 26px; }
+.resultado-itinerario .itinerario-por-dias h2 { font-size: 1.55rem; }
+.resultado-itinerario .itinerario-por-dias > p { font-size: .8rem; }
+.resultado-itinerario .itinerario-consejos { border: var(--rute-border); border-radius: 24px; background: var(--rute-cream); color: var(--rute-ink); }
+.resultado-itinerario .itinerario-navegacion { gap: 12px; padding-block: 8px 18px; }
+.resultado-itinerario .itinerario-navegacion button { border: var(--rute-border); border-radius: 24px; background: white; color: var(--rute-ink); min-width: 110px; font-weight: 400; }
+.resultado-itinerario .itinerario-navegacion button[aria-pressed="true"] { background: var(--rute-cream); box-shadow: inset 0 0 0 1px var(--rute-line); }
+.resultado-itinerario .itinerario-distribucion { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; }
+.resultado-itinerario .itinerario-mapa-panel { top: 24px; }
+.resultado-itinerario .itinerario-mapa-panel .mapa-itinerario-lienzo { border: var(--rute-border); border-radius: 26px; }
+.resultado-itinerario .itinerario-bloques { gap: 14px; }
+.resultado-itinerario .itinerario-bloque { border: var(--rute-border); border-radius: 24px; box-shadow: none; background: white; padding: 20px; grid-template-columns: 1fr; gap: 10px; }
+.resultado-itinerario .itinerario-bloque[data-tipo="TRASLADO"] { border-style: dashed; background: var(--rute-blue); }
+.resultado-itinerario .itinerario-bloque[data-tipo="COMIDA"] { background: var(--rute-cream); }
+.resultado-itinerario .itinerario-bloque[data-tipo="TIEMPO_LIBRE"], .resultado-itinerario .itinerario-bloque[data-tipo="DESCANSO"], .resultado-itinerario .itinerario-bloque[data-tipo="MARGEN"] { background: #f5f6ef; }
+.resultado-itinerario .itinerario-visita-activa { outline: 2px solid var(--rute-orange); outline-offset: 1px; background: var(--rute-cream); }
+.resultado-itinerario .itinerario-horas, .resultado-itinerario .itinerario-visita .itinerario-horas { padding: 6px 12px; justify-self: start; border: var(--rute-border); border-radius: 24px; background: var(--rute-blue); color: var(--rute-ink); font-weight: 400; }
+.resultado-itinerario .itinerario-bloque-contenido p { color: var(--rute-muted); font-size: .8rem; }
+.resultado-itinerario .itinerario-tipo { font-weight: 400; }
+.resultado-itinerario .visita-seleccionar { color: var(--rute-ink); font-family: var(--rute-font-heading); font-size: 1.2rem; font-weight: 500; }
+.resultado-itinerario .visita-seleccionar::after { border-radius: 24px; }
+.resultado-itinerario .visita-numero { border: var(--rute-border); background: var(--rute-orange); color: var(--rute-ink); }
+.resultado-itinerario .visita-categoria { background: var(--rute-cream); color: var(--rute-ink); border: var(--rute-border); border-radius: 18px; font-size: .65rem; font-weight: 400; }
+.resultado-itinerario .resultado-foto-visita { display: block; width: 100%; height: 190px; object-fit: cover; border-radius: 17px; }
+.resultado-itinerario .resultado-sobre { position: relative; z-index: 1; margin-top: 18px; border-top: var(--rute-border); padding-top: 12px; font-size: .8rem; }
+.resultado-itinerario .resultado-sobre .visita-sobre { margin: 12px 0 0; border: 0; padding: 0; background: transparent; }
+.resultado-itinerario .resultado-sobre h5 { display: none; }
+.resultado-itinerario .itinerario-detalles { border-color: var(--rute-line); }
+.resultado-itinerario .itinerario-detalles > summary { color: var(--rute-ink); font-weight: 400; }
+.resultado-itinerario .visita-datos > div { border: var(--rute-border); border-radius: 16px; background: white; }
+.resultado-itinerario .visita-datos dd { color: var(--rute-ink); }
+.resultado-itinerario .itinerario-comida .itinerario-restaurante { border: var(--rute-border); border-radius: 18px; }
+.resultado-itinerario .itinerario-por-dias :is(button, summary, a):focus-visible { outline-color: var(--rute-orange); }
+@media (max-width: 800px) {
+ .resultado-itinerario .itinerario-distribucion { grid-template-columns: 1fr; }
+ .resultado-itinerario .itinerario-mapa-panel { position: static; }
+ .resultado-itinerario .itinerario-vistas-movil { border: var(--rute-border); border-radius: 28px; background: white; gap: 8px; padding: 5px; }
+ .resultado-itinerario .itinerario-vistas-movil button { border-radius: 24px; color: var(--rute-ink); }
+ .resultado-itinerario .itinerario-vistas-movil button[aria-pressed="true"] { background: var(--rute-blue); box-shadow: none; }
+ .resultado-itinerario .itinerario-bloque { padding: 17px; }
+}

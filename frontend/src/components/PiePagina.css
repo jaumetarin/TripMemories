@@ -1,0 +1,19 @@
+.rute-pie { display: grid; grid-template-columns: 1fr 1fr; gap: 7%; min-height: 340px; padding: 46px 3% 26px 6%; background: var(--rute-orange); color: white; }
+.rute-pie-logo { display: block; width: 80%; max-width: 430px; height: auto; align-self: end; margin-bottom: 8px; }
+.rute-pie-contenido { display: flex; flex-direction: column; justify-content: space-between; gap: 38px; min-width: 0; }
+.rute-pie-enlaces { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.rute-pie button { border: 0; background: transparent; color: inherit; font: inherit; font-size: 13px; padding: 4px 0; min-height: 32px; }
+.rute-pie button:not(:disabled):hover { text-decoration: underline; text-underline-offset: 4px; }
+.rute-pie button:disabled { cursor: not-allowed; }
+.rute-newsletter { font-size: 14px; }
+.rute-newsletter label { display: block; margin-bottom: 14px; line-height: 1.4; }
+.rute-newsletter > div { display: flex; gap: 16px; }
+.rute-newsletter input { width: 100%; min-width: 0; max-width: 330px; min-height: 42px; border: 0; border-radius: var(--rute-radius-pill); background: white; color: #883000; padding: 10px 18px; font-size: 13px; }
+.rute-newsletter input::placeholder { color: #883000; opacity: 1; }
+.rute-newsletter button { background: var(--rute-blue); color: #883000; border-radius: var(--rute-radius-pill); min-height: 42px; padding: 8px 24px; }
+.rute-newsletter p { margin-top: 10px; font-size: 11px; }
+.rute-pie-inferior { display: flex; align-items: center; justify-content: space-between; gap: 20px; font-size: 13px; }
+.rute-pie-inferior nav { width: 55%; display: flex; justify-content: space-between; gap: 12px; }
+@media(min-width:1500px) { .rute-pie { min-height: 410px; padding-top: 64px; padding-bottom: 30px; } .rute-pie-logo { max-width: 485px; } .rute-newsletter,.rute-pie button,.rute-pie-inferior { font-size: 16px; } }
+@media(max-width:900px) { .rute-pie { gap: 5%; padding-inline: 5%; } .rute-pie-logo { width: 100%; } .rute-pie-enlaces { gap: 10px; } .rute-newsletter > div { gap: 8px; } .rute-newsletter button { padding-inline: 15px; } }
+@media(max-width:650px) { .rute-pie { grid-template-columns: 1fr; gap: 35px; padding: 40px 22px 24px; } .rute-pie-logo { max-width: 260px; } .rute-pie-contenido { gap: 30px; } .rute-pie-inferior { align-items: flex-start; } .rute-pie-inferior nav { width: auto; gap: 18px; flex-wrap: wrap; } .rute-pie-salto { display: none; } }

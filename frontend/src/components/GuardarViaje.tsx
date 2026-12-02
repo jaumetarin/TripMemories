@@ -51,6 +51,6 @@ export function GuardarViaje({ generacionId, tituloInicial, destino, onVerViajes
     </form>
     {!generacionId && <p role="alert">Este resultado no tiene un identificador de guardado. Vuelve a generar una propuesta para guardarla.</p>}
     {error && <p className="viajes-error" role="alert" tabIndex={-1} ref={aviso}>{error}</p>}
-    <p role="status" aria-live="polite">{guardando ? 'Estamos guardando tu viaje. No vuelvas a enviarlo.' : sinCambios ? 'Guardado confirmado.' : 'Cambios pendientes de guardar.'}</p>
+    <p className="solo-lectores" role="status" aria-live="polite">{guardando ? 'Guardando el viaje…' : sinCambios ? 'Guardado confirmado.' : ''}</p>
   </section>
 }

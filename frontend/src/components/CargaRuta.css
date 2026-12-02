@@ -1,0 +1,30 @@
+.carga-ruta { position: relative; display: grid; place-items: center; isolation: isolate; min-height: 610px; height: min(74svh, 760px); width: 100%; background: white; color: var(--rute-ink); overflow: hidden; }
+.carga-ruta-dibujo { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; }
+.carga-ruta-texto { width: min(330px, 70%); padding: 22px 18px; background: white; text-align: center; }
+.carga-ruta-texto :is(h1,h2) { font-family: var(--rute-font-heading); font-size: clamp(1.7rem, 3vw, 2.5rem); line-height: 1.15; font-weight: 500; outline: none; }
+.carga-ruta-destino { margin-top: 12px; font-size: .95rem; overflow-wrap: anywhere; }
+.carga-ruta-estado { margin-top: 20px; font-size: .8rem; color: var(--rute-muted); line-height: 1.6; }
+.carga-ruta-puntos { display: inline-flex; gap: 4px; margin-left: 6px; }
+.carga-ruta-puntos i { display: block; width: 4px; height: 4px; border-radius: 50%; background: currentColor; animation: ruta-punto 1.5s ease-in-out infinite; }
+.carga-ruta-puntos i:nth-child(2) { animation-delay: .2s; }
+.carga-ruta-puntos i:nth-child(3) { animation-delay: .4s; }
+.carga-ruta-ayuda { margin-top: 15px; color: var(--rute-muted); font-size: .7rem; line-height: 1.7; }
+.carga-ruta-pajaro { animation: ruta-vuelo 3.5s ease-in-out infinite; }
+.carga-ruta-pajaro-dos { animation-delay: -1.7s; }
+.carga-ruta-compacta { min-height: 185px; height: 185px; margin-block: 16px; }
+.carga-ruta-compacta .carga-ruta-dibujo { opacity: .6; }
+.carga-ruta-compacta .carga-ruta-texto { width: min(320px, 80%); padding: 12px; }
+.carga-ruta-compacta .carga-ruta-texto h2 { font-size: 1.2rem; }
+.carga-ruta-compacta .carga-ruta-destino, .carga-ruta-compacta .carga-ruta-estado { margin-top: 8px; font-size: .75rem; }
+@keyframes ruta-vuelo { 50% { translate: 0 -7px; } }
+@keyframes ruta-punto { 50% { opacity: .2; translate: 0 -2px; } }
+@media (max-width: 760px) {
+ .carga-ruta { min-height: 490px; height: 65svh; }
+ .carga-ruta-dibujo { width: 180%; max-width: none; left: -40%; }
+ .carga-ruta-pajaro { transform: none; }
+ .carga-ruta-pajaro-uno { x: 290px; y: 120px; }
+ .carga-ruta-pajaro-dos { x: 825px; y: 500px; }
+ .carga-ruta-texto { width: min(290px, 78%); padding-inline: 8px; }
+ .carga-ruta-compacta { min-height: 180px; height: 180px; }
+}
+@media (prefers-reduced-motion: reduce) { .carga-ruta-pajaro, .carga-ruta-puntos i { animation: none; } }

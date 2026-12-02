@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { SubmitEvent } from 'react'
 import { validarPreferencias } from '../api'
 import type { CategoriaPreferencia, Destino, FechaHora, OpcionesGastoDistancia, Preferencias, RitmoDiario } from '../api'
@@ -31,12 +31,6 @@ type Validacion = {
   error: string
 }
 
-// Los iconos son presentación; los códigos, nombres y relaciones vienen del backend.
-const iconos: Record<string, string> = {
-  GASTRONOMIA: '🍽️', ARTE_MUSEOS: '🎨', HISTORIA_ARQUITECTURA: '🏛️',
-  NATURALEZA_PARQUES: '🌿', CULTURA_LOCAL: '🎭', OCIO_ENTRETENIMIENTO: '🎡',
-}
-
 function mostrarFecha(fechaHora: string) {
   const [anio, mes, dia] = fechaHora.split('T')[0].split('-')
   return `${dia}/${mes}/${anio.slice(-2)}`
@@ -46,6 +40,8 @@ export function PreferenciasGasto({ destino, disponibilidad, alojamiento, catalo
   opcionesGastoDistancia, errorCatalogo, onReintentarCatalogo, datos, onCambiar,
   ritmo, onCambiarRitmo, onAtras, onContinuar,
   editandoResumen = false, continuando = false }: Props) {
+  const titulo = useRef<HTMLHeadingElement>(null)
+  useEffect(() => { titulo.current?.focus() }, [])
   const [validacion, setValidacion] = useState<Validacion | null>(null)
   const [reintento, setReintento] = useState(0)
   const [gruposAbiertos, setGruposAbiertos] = useState<string[]>(() => catalogo
@@ -82,7 +78,7 @@ export function PreferenciasGasto({ destino, disponibilidad, alojamiento, catalo
         .then(resultado => { if (vigente) setValidacion({ seleccion, intento: reintento, resultado, error: '' }) })
         .catch(error => {
           if (!vigente) return
-          let mensaje = 'No se puede comprobar tu selección. Revisa la conexión con el backend y vuelve a intentarlo.'
+          let mensaje = 'No hemos podido comprobar tu selección. Vuelve a intentarlo.'
           if (error instanceof Error && error.name === 'TimeoutError') {
             mensaje = 'La comprobación está tardando demasiado. Vuelve a intentarlo.'
           } else if (error instanceof Error && error.name === 'Error') {
@@ -124,8 +120,9 @@ export function PreferenciasGasto({ destino, disponibilidad, alojamiento, catalo
     .filter(subcategoria => datos.subcategoriasExcluidas.includes(subcategoria.codigo))
 
   return (
-    <div className="preferencias-distribucion">
-      <form className="preferencias-formulario" onSubmit={continuar} aria-label="Preferencias y gasto">
+    <form className="preferencias-distribucion" onSubmit={continuar} aria-label="Actividades" aria-busy={continuando}>
+      <div className="preferencias-formulario">
+        <p className="destino-antetitulo">PASO 3 DE 5</p><h1 ref={titulo} id="crear-titulo" tabIndex={-1}>Actividades</h1>
         {cargandoCatalogo && <p className="estado-catalogo" role="status">Cargando opciones del viaje…</p>}
         {errorCatalogo && <div className="error-viaje" role="alert"><p>{errorCatalogo}</p>
           <button type="button" className="enlace-preferencias" onClick={onReintentarCatalogo}>Reintentar carga del catálogo</button>
@@ -137,7 +134,6 @@ export function PreferenciasGasto({ destino, disponibilidad, alojamiento, catalo
           <div className="intereses-opciones">
             {catalogo.map(categoria => (
               <label className="opcion-interes" key={categoria.codigo} data-seleccionada={datos.intereses.includes(categoria.codigo) || undefined}>
-                <span className="interes-icono" aria-hidden="true">{iconos[categoria.codigo] ?? '📍'}</span>
                 <span>{categoria.nombre}</span>
                 <input type="checkbox" name="intereses" value={categoria.codigo}
                   checked={datos.intereses.includes(categoria.codigo)} aria-describedby="ayuda-intereses"
@@ -149,6 +145,19 @@ export function PreferenciasGasto({ destino, disponibilidad, alojamiento, catalo
             Ocio incluye centros y calles comerciales, boleras, recreativos y parques de animales.
             Los cines, cafés y bares no se incluyen en esta categoría.
           </p>}
+        </fieldset>
+
+        <div className="actividades-columnas">
+        <fieldset className="grupo-preferencias" id="editar-gasto" tabIndex={-1} disabled={!tieneCatalogo || continuando}>
+          <legend>Nivel de gasto</legend>
+          <p className="ayuda-preferencias" id="ayuda-gasto">{opcionesGastoDistancia?.significadoGasto}</p>
+          <div className="gasto-opciones">
+            {opcionesGastoDistancia?.nivelesGasto.map(nivel => <label className="opcion-gasto" key={nivel.codigo} data-seleccionada={datos.nivelGasto === nivel.codigo || undefined}>
+              <input type="radio" name="nivelGasto" value={nivel.codigo} checked={datos.nivelGasto === nivel.codigo}
+                aria-describedby="ayuda-gasto error-preferencias" onChange={() => onCambiar({ ...datos, nivelGasto: nivel.codigo })} />
+              <span><strong>{nivel.nombre}</strong><span className="gasto-descripcion">{nivel.descripcion}</span></span>
+            </label>)}
+          </div>
         </fieldset>
 
         <fieldset className="grupo-preferencias" id="editar-exclusiones" tabIndex={-1} disabled={!tieneCatalogo || continuando}>
@@ -198,18 +207,7 @@ export function PreferenciasGasto({ destino, disponibilidad, alojamiento, catalo
           )}
         </fieldset>
 
-        <fieldset className="grupo-preferencias" id="editar-gasto" tabIndex={-1} disabled={!tieneCatalogo || continuando}>
-          <legend>Nivel de gasto</legend>
-          <p className="ayuda-preferencias" id="ayuda-gasto">{opcionesGastoDistancia?.significadoGasto}</p>
-          <div className="gasto-opciones">
-            {opcionesGastoDistancia?.nivelesGasto.map(nivel => <label className="opcion-gasto" key={nivel.codigo} data-seleccionada={datos.nivelGasto === nivel.codigo || undefined}>
-              <input type="radio" name="nivelGasto" value={nivel.codigo} checked={datos.nivelGasto === nivel.codigo}
-                aria-describedby="ayuda-gasto error-preferencias" onChange={() => onCambiar({ ...datos, nivelGasto: nivel.codigo })} />
-              <span><strong>{nivel.nombre}</strong><span className="gasto-descripcion">{nivel.descripcion}</span></span>
-            </label>)}
-          </div>
-        </fieldset>
-
+        </div>
         <div className="grupo-preferencias distancia-preferencias">
           <label htmlFor="distancia-actividades">Distancia deseada entre actividades consecutivas</label>
           <p className="ayuda-preferencias" id="ayuda-distancia"><Icon name="informacion" />{opcionesGastoDistancia?.significadoDistancia}</p>
@@ -227,6 +225,7 @@ export function PreferenciasGasto({ destino, disponibilidad, alojamiento, catalo
           </div>
         </div>
 
+        <details className="actividades-ritmo" open={!ritmoValido || editandoResumen || undefined}><summary>Comida, descansos y margen</summary>
         <fieldset className="grupo-preferencias" id="editar-ritmo" tabIndex={-1} disabled={continuando}>
           <legend>Comida, descansos y margen</legend>
           <p className="ayuda-preferencias" id="ayuda-ritmo">Puedes dejar estos valores como están. La franja de comida se reserva completa; las visitas y los trayectos a pie se ajustan al tiempo restante.</p>
@@ -261,30 +260,26 @@ export function PreferenciasGasto({ destino, disponibilidad, alojamiento, catalo
           <p className="ayuda-preferencias">El margen se añade al traslado calculado a pie. La comida también cuenta como descanso.</p>
         </fieldset>
 
+        </details>
         <div className="estado-validacion" aria-live="polite" role="status">
-          {comprobando ? 'Comprobando tus preferencias…' : puedeContinuar ? 'Preferencias comprobadas. Puedes continuar.' : ''}
+          {comprobando ? 'Comprobando tus preferencias…' : ''}
         </div>
         <div className="error-viaje" role="alert" id="error-preferencias" hidden={!actual?.error}>
           <p>{actual?.error}</p>
           <button type="button" className="enlace-preferencias" onClick={() => setReintento(valor => valor + 1)}>Volver a comprobar</button>
         </div>
         <p className="nota-preferencias">Puedes cambiar estas opciones al volver a este paso. De momento forman parte de tu borrador.</p>
-        <div className="acciones-preferencias">
-          <button className="boton boton-secundario" type="button" disabled={continuando} onClick={onAtras}>← Atrás</button>
-          <button className="boton boton-primario" type="submit" disabled={!puedeContinuar || continuando}>
-            {continuando || comprobando ? 'Comprobando…' : editandoResumen ? 'Guardar cambios y revisar lugares' : 'Continuar a elegir lugares'} <Icon name="derecha" />
-          </button>
-        </div>
-      </form>
+      </div>
 
-      <aside className="resumen-preferencias" aria-labelledby="resumen-preferencias-titulo">
-        <div className="resumen-preferencias-icono"><Icon name="maleta" /></div>
-        <h2 id="resumen-preferencias-titulo">Resumen del viaje</h2>
+      <aside className="actividades-lateral" aria-labelledby="resumen-preferencias-titulo"><div className="resumen-preferencias">
+        <h2 id="resumen-preferencias-titulo">Tu viaje</h2>
         <dl>
           <div><dt>Destino</dt><dd>{destino.nombre}{destino.pais ? `, ${destino.pais}` : ''}</dd></div>
           <div><dt>Fechas</dt><dd>{disponibilidad.duracionDias} {disponibilidad.duracionDias === 1 ? 'día' : 'días'}<span>{mostrarFecha(disponibilidad.llegada)} – {mostrarFecha(disponibilidad.salida)}</span></dd></div>
           <div><dt>Horario</dt><dd>{disponibilidad.llegada.split('T')[1].slice(0, 5)} → {disponibilidad.salida.split('T')[1].slice(0, 5)}<span>Llegada el primer día · salida el último día</span></dd></div>
           {alojamiento.trim() && <div><dt>Alojamiento</dt><dd>{alojamiento}</dd></div>}
+          <div><dt>Intereses</dt><dd>{catalogo.filter(c => datos.intereses.includes(c.codigo)).map(c => c.nombre).join(', ') || 'Sin seleccionar'}</dd></div>
+          <div><dt>A evitar</dt><dd>{[...categoriasElegidas.map(c => c.nombre), ...subcategoriasElegidas.map(c => c.nombre)].join(', ') || 'Sin exclusiones'}</dd></div>
           <div><dt>Gasto orientativo</dt>
             <dd>{opcionesGastoDistancia?.nivelesGasto.find(nivel => nivel.codigo === datos.nivelGasto)?.nombre ?? 'Sin seleccionar'}
               <span>No es un presupuesto.</span>
@@ -298,8 +293,14 @@ export function PreferenciasGasto({ destino, disponibilidad, alojamiento, catalo
           <div><dt>Comida</dt><dd>{ritmo.comidaInicio}–{ritmo.comidaFin}<span>Franja reservada completa.</span></dd></div>
           <div><dt>Descanso y margen</dt><dd>{ritmo.descansoDuracionMinutos} min cada {ritmo.descansoCadaMinutos} min de actividad<span>{ritmo.margenMinutos} min adicionales entre actividades.</span></dd></div>
         </dl>
-        <p className="resumen-preferencias-nota">Un viaje a tu ritmo, desde el primer momento.</p>
+        </div>
+        <div className="acciones-preferencias">
+          <button className="boton boton-secundario" type="button" disabled={continuando} onClick={onAtras}>Atrás</button>
+          <button className="boton boton-acento" type="submit" disabled={!puedeContinuar || continuando}>
+            {continuando || comprobando ? 'Comprobando…' : editandoResumen ? 'Revisar lugares' : 'Continuar'} <Icon name="derecha" />
+          </button>
+        </div>
       </aside>
-    </div>
+    </form>
   )
 }

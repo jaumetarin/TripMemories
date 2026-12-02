@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Icon } from './assets/Icon'
+import { MiPerfil } from './pages/MiPerfil'
 import { Home } from './pages/Home'
 import { Planes } from './pages/Planes'
 import { CrearItinerario } from './pages/CrearItinerario'
@@ -11,8 +11,14 @@ import type { ModoCuenta } from './pages/Cuenta'
 import { cerrarSesion, obtenerSesion, olvidarCsrf } from './sesion'
 import type { UsuarioCuenta } from './sesion'
 import './App.css'
+import { Aviso } from './components/Aviso'
+import { useConfirmacion } from './components/useConfirmacion'
+import { Cabecera } from './components/Cabecera'
+import { PiePagina } from './components/PiePagina'
 
 type Pantalla = 'inicio' | 'crear' | 'viajes' | 'recuerdos' | 'perfil' | 'cuenta' | 'planes'
+
+const AVISO_ACCESO = 'Inicia sesión o crea una cuenta para continuar con tu viaje.'
 
 // Se captura antes de montar React; no se guarda el token en almacenamiento persistente.
 const fragmentoInicial = new URLSearchParams(window.location.hash.slice(1))
@@ -28,6 +34,7 @@ function App() {
   const [edicionViaje, setEdicionViaje] = useState<{ usuarioId: string; viaje: ViajeGuardado } | null>(null)
   const [albumInicial, setAlbumInicial] = useState<{ usuarioId: string; viajeId: string } | null>(null)
   const [comprobandoSesion, setComprobandoSesion] = useState(true)
+  const confirmacion = useConfirmacion()
   const [mensajeSesion, setMensajeSesion] = useState('')
   const [cerrando, setCerrando] = useState(false)
   const destinoPendiente = useRef<Pantalla>('perfil')
@@ -105,27 +112,29 @@ function App() {
 
   useEffect(() => { contenido.current?.focus(); window.scrollTo({ top: 0, behavior: 'instant' }) }, [pantalla, modoCuenta])
 
-  function navegar(destino: Pantalla) {
+  async function navegar(destino: Pantalla, preparar?: () => void) {
     if (cerrando) return
-    if (destino !== pantalla && edicionPendiente.current
-      && !window.confirm('Hay cambios del itinerario pendientes. ¿Salir del editor sin guardarlos?')) return
+    if ((destino !== pantalla || preparar) && edicionPendiente.current
+      && !await confirmacion.pedir({ titulo: '¿Salir sin guardar?', mensaje: 'Hay cambios pendientes en el itinerario. El viaje guardado se conservará.', accion: 'Salir sin guardar', destructiva: true })) return
+    preparar?.()
     if (!usuario && destino !== 'inicio' && destino !== 'cuenta' && destino !== 'planes') {
       destinoPendiente.current = destino
       setModoCuenta('login')
       setPantalla('cuenta')
-      setMensajeSesion('Inicia sesión o crea una cuenta para continuar con tu viaje.')
+      setMensajeSesion(AVISO_ACCESO)
       return
     }
     setPantalla(destino)
+    if (destino === 'inicio' && mensajeSesion === AVISO_ACCESO) setMensajeSesion('')
     contenido.current?.focus()
     window.scrollTo({ top: 0, behavior: 'instant' })
   }
 
-  const crearItinerario = () => { setEdicionViaje(null); navegar('crear') }
+  const crearItinerario = () => { void navegar('crear', () => setEdicionViaje(null)) }
 
   async function salir() {
     if (cierreEnCurso.current) return
-    if (edicionPendiente.current && !window.confirm('Hay cambios del itinerario pendientes. ¿Cerrar sesión sin guardarlos?')) return
+    if (edicionPendiente.current && !await confirmacion.pedir({ titulo: '¿Cerrar sesión sin guardar?', mensaje: 'Los cambios pendientes del itinerario se descartarán. El viaje guardado se conservará.', accion: 'Cerrar sesión', destructiva: true })) return
     cierreEnCurso.current = true
     versionSesion.current++
     setCerrando(true)
@@ -141,42 +150,26 @@ function App() {
 
   return (
     <>
+      {confirmacion.dialogo}
       <a className="saltar-contenido" href="#contenido">Saltar al contenido</a>
-      <header className="cabecera">
-        <div className="cabecera-interior">
-          <button className="marca" type="button" onClick={() => navegar('inicio')} aria-label="Rute, inicio">
-            <span className="simbolo-marca"><Icon name="ubicacion" /></span>
-            <span>Rute</span>
-          </button>
-          <nav className="navegacion" aria-label="Navegación principal">
-            <button type="button" onClick={() => navegar('inicio')} aria-current={pantalla === 'inicio' ? 'page' : undefined}>Inicio</button>
-            <button type="button" onClick={() => navegar('planes')} aria-current={pantalla === 'planes' ? 'page' : undefined}>Planes</button>
-            <button type="button" onClick={() => navegar('viajes')} aria-current={pantalla === 'viajes' ? 'page' : undefined}>Mis viajes</button>
-            <button type="button" onClick={() => { setAlbumInicial(null); navegar('recuerdos') }} aria-current={pantalla === 'recuerdos' ? 'page' : undefined}>Mis recuerdos</button>
-          </nav>
-          <div className="acciones-cabecera">
-            <button className="boton boton-cabecera" type="button" onClick={crearItinerario} aria-label="Crear itinerario" aria-current={pantalla === 'crear' ? 'page' : undefined}>
-              <Icon name="sumar" /><span>Crear itinerario</span>
-            </button>
-            <div className="cabecera-sesion">{usuario ? <>
-              <button className="avatar" type="button" onClick={() => navegar('perfil')} aria-label="Mi perfil" title="Mi perfil"><Icon name="usuario" /></button>
-              <button className="cerrar-sesion" type="button" disabled={cerrando} onClick={() => void salir()}>{cerrando ? 'Cerrando…' : 'Cerrar sesión'}</button>
-            </> : <button className="boton boton-cabecera" type="button" disabled={comprobandoSesion} onClick={() => { setModoCuenta('login'); navegar('cuenta') }}>Iniciar sesión</button>}</div>
-          </div>
-        </div>
-      </header>
+      <Cabecera pantalla={pantalla} autenticado={usuario !== null} comprobandoSesion={comprobandoSesion} cerrando={cerrando}
+        onInicio={() => navegar('inicio')} onCrear={crearItinerario} onViajes={() => navegar('viajes')}
+        onRecuerdos={() => { void navegar('recuerdos', () => setAlbumInicial(null)) }}
+        onEntrar={() => { void navegar('cuenta', () => setModoCuenta('login')) }} onPerfil={() => navegar('perfil')} onSalir={() => void salir()} />
 
-      <main className="contenido" id="contenido" ref={contenido} tabIndex={-1}>
-        {mensajeSesion && <div className="sesion-aviso" role="status">{mensajeSesion}<button type="button" onClick={() => setMensajeSesion('')}>Entendido</button></div>}
+      <main className={`contenido${pantalla === 'inicio' ? ' contenido-inicio' : pantalla === 'cuenta' && (modoCuenta === 'registro' || modoCuenta === 'login') ? ' contenido-acceso' : ''}`} id="contenido" ref={contenido} tabIndex={-1}>
+        {mensajeSesion && mensajeSesion !== AVISO_ACCESO && <Aviso tipo={mensajeSesion === 'Has cerrado sesión.' ? 'confirmacion' : mensajeSesion.startsWith('Tu sesión') ? 'informacion' : 'error'} onCerrar={() => setMensajeSesion('')}>{mensajeSesion}</Aviso>}
         {pantalla === 'cuenta' && (comprobandoSesion ? <p role="status">Comprobando tu sesión…</p>
-          : <Cuenta key={modoCuenta + tokenVerificacion} modo={modoCuenta} token={tokenVerificacion} onCambiar={setModoCuenta} onEntrar={actual => {
+          : <Cuenta key={modoCuenta + tokenVerificacion} modo={modoCuenta} token={tokenVerificacion} onCambiar={modo => {
+            setModoCuenta(modo)
+            if (modo !== 'login') setMensajeSesion(actual => actual === AVISO_ACCESO ? '' : actual)
+          }} onEntrar={actual => {
             versionSesion.current++; usuarioActual.current = actual; setUsuario(actual); setMensajeSesion(''); setPantalla(destinoPendiente.current)
           }} />)}
-        {pantalla === 'perfil' && usuario && <section className="perfil-cuenta" aria-labelledby="perfil-titulo">
-          <p className="antetitulo">TU ESPACIO EN RUTE</p><h1 id="perfil-titulo">Hola, {usuario.nombre}.</h1>
-          <dl><dt>Nombre</dt><dd>{usuario.nombre}</dd><dt>Correo verificado</dt><dd>{usuario.correo}</dd></dl>
-          <button className="boton boton-primario" type="button" onClick={crearItinerario}>Crear mi itinerario <Icon name="flecha" /></button>
-        </section>}
+        {pantalla === 'perfil' && usuario && <MiPerfil usuario={usuario} onCrear={crearItinerario}
+          onViajes={() => { void navegar('viajes') }}
+          onRecuerdos={() => { void navegar('recuerdos', () => setAlbumInicial(null)) }}
+          onPlanes={() => { void navegar('planes') }} />}
         {pantalla === 'planes' && <Planes key={usuario?.id ?? 'visitante'} usuarioId={usuario?.id} onEntrar={() => { destinoPendiente.current = 'planes'; setModoCuenta('login'); setPantalla('cuenta') }} />}
         {pantalla === 'inicio' && (
           <Home
@@ -200,7 +193,7 @@ function App() {
         {pantalla === 'recuerdos' && usuario && <MisRecuerdos key={usuario.id + ':' + (albumInicial?.usuarioId === usuario.id ? albumInicial.viajeId : 'todos')}
           viajeInicialId={albumInicial?.usuarioId === usuario.id ? albumInicial.viajeId : undefined} onVerViajes={() => navegar('viajes')} />}
       </main>
-      <footer className="pie-pagina"><span>Rute</span><span>Planea. Viaja. Recuerda.</span></footer>
+      <PiePagina onPlanes={() => navegar('planes')} />
     </>
   )
 }

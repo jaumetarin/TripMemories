@@ -5,6 +5,8 @@ import { horaLocal as hora, visitasDelDia } from './visitasItinerario'
 import type { PuntoInicioMapa, VisitaMapa } from './visitasItinerario'
 import type { OrigenTrazados } from '../trazados'
 import './ItinerarioPorDias.css'
+import { PortadaItinerario } from './PortadaItinerario'
+import './RutaCompacta.css'
 
 const MapaItinerario = lazy(() => import('./MapaItinerario'))
 
@@ -32,6 +34,7 @@ interface Props {
   configuracion: ConfiguracionItinerario
   edicion?: EdicionItinerario
   origenTrazados?: OrigenTrazados
+  estiloRute?: boolean
 }
 
 const nombresTipo: Record<BloqueItinerario['tipo'], string> = {
@@ -122,7 +125,7 @@ function Restaurante({ opcion }: { opcion: OpcionComida }) {
   </div>
 }
 
-function Bloque({ bloque, nombres, visita, seleccionada, onSeleccionar, acciones, alSoltar }: {
+function Bloque({ bloque, nombres, visita, seleccionada, onSeleccionar, acciones, alSoltar, destinoFotos }: {
   bloque: BloqueItinerario
   nombres: ReadonlyMap<string, string>
   visita?: VisitaMapa
@@ -130,29 +133,16 @@ function Bloque({ bloque, nombres, visita, seleccionada, onSeleccionar, acciones
   onSeleccionar: (clave: string) => void
   acciones?: ReactNode
   alSoltar?: (actividad: string) => void
+  destinoFotos?: string
 }) {
+  const nombreFoto = (bloque.candidato?.lugar.nombre ?? bloque.restaurante?.nombre ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+  const foto = destinoFotos === 'valencia' ? nombreFoto.includes('museo de bellas artes') ? 'museo-bellas-artes' : /kios[kc]o.*pergola/.test(nombreFoto) ? 'kiosko-pergola' : null : null
   const origen = bloque.origenId ? nombres.get(bloque.origenId) : null
   const destino = bloque.destinoId ? nombres.get(bloque.destinoId) : null
-  return <li onDragOver={evento => {
-    if (alSoltar && evento.dataTransfer.types.includes('application/x-rute-visita')) { evento.preventDefault(); evento.dataTransfer.dropEffect = 'move' }
-  }} onDrop={evento => {
-    if (alSoltar && evento.dataTransfer.types.includes('application/x-rute-visita')) { evento.preventDefault(); alSoltar(evento.dataTransfer.getData('application/x-rute-visita')) }
-  }} data-tipo={bloque.tipo} className={`itinerario-bloque${visita ? ' itinerario-visita' : ''}${seleccionada ? ' itinerario-visita-activa' : ''}`}>
-    <div className="itinerario-horas"><time dateTime={bloque.inicio}>{hora(bloque.inicio)}</time><span aria-hidden="true"> – </span><time dateTime={bloque.fin}>{hora(bloque.fin)}</time></div>
-    <div className="itinerario-bloque-contenido">
-      <p className="itinerario-tipo">{visita && <span className="visita-numero" aria-hidden="true">{visita.numero}</span>}{nombresTipo[bloque.tipo]}
-        {visita && bloque.candidato?.etiqueta && <span className="visita-categoria">{bloque.candidato.etiqueta}</span>}</p>
-      {visita ? <>
-        <h4><button type="button" className="visita-seleccionar" data-visita={visita.clave}
-          aria-pressed={seleccionada} aria-label={`Visita ${visita.numero}: ${visita.nombre}. ${visita.posicion ? 'Ver en el mapa' : 'Ubicación no disponible en el mapa'}`}
-          onClick={() => onSeleccionar(visita.clave)}>{visita.nombre}</button></h4>
-        <p className="visita-direccion"><span>Dirección</span>{visita.direccion || 'Dirección no disponible'}</p>
-        <p className="visita-accion">{visita.posicion ? 'Ver en el mapa ↗' : 'Ubicación no disponible en el mapa'}</p>
-      </> : bloque.candidato && <h4>{bloque.candidato.lugar.nombre}</h4>}
-      {acciones}
+  function informacion() { return <>
       {bloque.descripcion && bloque.tipo !== 'COMIDA' && <p>{bloque.descripcion}</p>}
       {bloque.condicionada && bloque.tipo !== 'COMIDA' && <p className="itinerario-condicion">Propuesta condicionada: confirma el horario o la disponibilidad antes de ir.</p>}
-      {visita && bloque.candidato && <SobreLugar candidato={bloque.candidato} />}
+      {visita && bloque.candidato && (destinoFotos !== undefined ? <details className="resultado-sobre"><summary>Sobre este lugar</summary><SobreLugar candidato={bloque.candidato} /></details> : <SobreLugar candidato={bloque.candidato} />)}
       {bloque.tipo === 'TRASLADO' && <>
         <p>{origen && destino ? `De ${origen} a ${destino}` : 'Traslado a pie entre actividades'}</p>
         <p>{bloque.distanciaMetros !== null && <>{bloque.distanciaMetros < 1000
@@ -172,31 +162,63 @@ function Bloque({ bloque, nombres, visita, seleccionada, onSeleccionar, acciones
         </details>}
         {bloque.restaurante && <p className="comida-confirmacion">Sugerencia sin reserva. Confirma el horario y la disponibilidad antes de ir.</p>}
       </div>}
+  </> }
+  return <li onDragOver={evento => {
+    if (alSoltar && evento.dataTransfer.types.includes('application/x-rute-visita')) { evento.preventDefault(); evento.dataTransfer.dropEffect = 'move' }
+  }} onDrop={evento => {
+    if (alSoltar && evento.dataTransfer.types.includes('application/x-rute-visita')) { evento.preventDefault(); alSoltar(evento.dataTransfer.getData('application/x-rute-visita')) }
+  }} data-tipo={bloque.tipo} className={`itinerario-bloque${visita ? ' itinerario-visita' : ''}${seleccionada ? ' itinerario-visita-activa' : ''}`}>
+    {foto && <img className="resultado-foto-visita" src={`/images/revision/${foto}.png`} alt={bloque.candidato?.lugar.nombre ?? bloque.restaurante?.nombre ?? ''} loading="lazy" />}
+    <div className="itinerario-horas"><time dateTime={bloque.inicio}>{hora(bloque.inicio)}</time><span aria-hidden="true"> – </span><time dateTime={bloque.fin}>{hora(bloque.fin)}</time></div>
+    <div className="itinerario-bloque-contenido">
+      <p className="itinerario-tipo">{visita && <span className="visita-numero" aria-hidden="true">{visita.numero}</span>}{nombresTipo[bloque.tipo]}
+        {visita && bloque.candidato?.etiqueta && <span className="visita-categoria">{bloque.candidato.etiqueta}</span>}</p>
+      {visita ? <>
+        <h4><button type="button" className="visita-seleccionar" data-visita={visita.clave}
+          aria-pressed={seleccionada} aria-label={`Visita ${visita.numero}: ${visita.nombre}. ${visita.posicion ? 'Ver en el mapa' : 'Ubicación no disponible en el mapa'}`}
+          onClick={() => onSeleccionar(visita.clave)}>{visita.nombre}</button></h4>
+        <p className="visita-direccion"><span>Dirección</span>{visita.direccion || 'Dirección no disponible'}</p>
+        <p className="visita-accion">{visita.posicion ? 'Ver en el mapa ↗' : 'Ubicación no disponible en el mapa'}</p>
+      </> : bloque.candidato && <h4>{bloque.candidato.lugar.nombre}</h4>}
+      {destinoFotos !== undefined && bloque.tipo === 'COMIDA' && bloque.restaurante && <h4>{bloque.restaurante.nombre}</h4>}
+      {destinoFotos !== undefined && bloque.tipo === 'TRASLADO' && <p>{bloque.duracionSegundos !== null ? `${Math.ceil(bloque.duracionSegundos / 60)} min a pie` : 'Traslado a pie'}{bloque.distanciaMetros !== null ? ` · ${Math.round(bloque.distanciaMetros)} m` : ''}</p>}
+      {destinoFotos !== undefined && bloque.candidato && <p>≈ {bloque.candidato.duracionMinutos} min · {{FREE:'Gratis',LOW:'Coste bajo',MEDIUM:'Coste medio',HIGH:'Coste alto',UNKNOWN:'Coste por confirmar'}[bloque.candidato.coste]}</p>}
+      {acciones}
+      {destinoFotos !== undefined ? <details className="ruta-informacion"><summary>Detalles de la actividad</summary><div className="ruta-informacion-contenido">{informacion()}</div></details> : informacion()}
+
     </div>
   </li>
 }
 
-function ContenidoDia({ dia, nombres, visitas, seleccionada, onSeleccionar, edicion }: {
+function ContenidoDia({ dia, nombres, visitas, seleccionada, onSeleccionar, edicion, destinoFotos }: {
   dia: DiaItinerario
   nombres: ReadonlyMap<string, string>
   visitas: VisitaMapa[]
   seleccionada: string | null
   onSeleccionar: (clave: string) => void
   edicion?: EdicionItinerario
+  destinoFotos?: string
 }) {
+  const carrusel = useRef<HTMLOListElement>(null)
+  function desplazar(sentido: number) {
+    const lista = carrusel.current
+    if (!lista) return
+    lista.scrollBy({ left: sentido * lista.clientWidth, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
+  }
   const tieneVentana = dia.inicioDisponible !== null && dia.finDisponible !== null
   const porClave = new Map(visitas.map(visita => [visita.clave, visita]))
   return <div className="itinerario-dia" role="region" aria-label={`Plan del ${fechaLocal(dia.fecha)}`} aria-live="polite">
     <h3>Plan del {fechaLocal(dia.fecha)}</h3>
     {!tieneVentana ? <p>No hay tiempo disponible para actividades este día.</p>
-      : dia.bloques.length > 0 ? <ol className="itinerario-bloques">{[...dia.bloques].sort((a, b) => a.inicio.localeCompare(b.inicio)).map((bloque, indice) => {
+      : dia.bloques.length > 0 ? <ol ref={carrusel} className="itinerario-bloques" tabIndex={destinoFotos !== undefined ? 0 : undefined} aria-label="Actividades del día">{[...dia.bloques].sort((a, b) => a.inicio.localeCompare(b.inicio)).map((bloque, indice) => {
         const clave = bloque.tipo === 'VISITA' && bloque.candidato ? JSON.stringify([bloque.inicio, bloque.candidato.lugar.id]) : ''
         return <Bloque key={`${bloque.inicio}-${indice}`} bloque={bloque} nombres={nombres} visita={porClave.get(clave)}
-          seleccionada={clave === seleccionada} onSeleccionar={onSeleccionar}
+          seleccionada={clave === seleccionada} onSeleccionar={onSeleccionar} destinoFotos={destinoFotos}
           acciones={bloque.tipo === 'VISITA' ? edicion?.tarjeta(bloque, dia.fecha) : undefined}
           alSoltar={bloque.tipo === 'VISITA' && edicion ? actividad => edicion.soltar(bloque, dia.fecha, actividad) : undefined} />
       })}</ol>
         : <p>No hay bloques programados para este día.</p>}
+    {destinoFotos !== undefined && dia.bloques.length > 1 && <div className="ruta-carrusel-controles"><button type="button" aria-label="Actividades anteriores" onClick={() => desplazar(-1)}>←</button><span>Desliza para recorrer el día</span><button type="button" aria-label="Actividades siguientes" onClick={() => desplazar(1)}>→</button></div>}
     {edicion?.pieDia(dia)}
   </div>
 }
@@ -206,6 +228,7 @@ export default function ItinerarioPorDias({
   configuracion,
   edicion,
   origenTrazados,
+  estiloRute = false,
 }: Props) {
   const destinoNombre = configuracion.destino.nombre
   const alojamiento = configuracion.alojamientoLocalizado
@@ -271,7 +294,11 @@ export default function ItinerarioPorDias({
     if (bloque.restaurante) nombres.set(bloque.restaurante.id, bloque.restaurante.nombre)
   }))
   nombres.set('referencia:inicio', nombreOrigen)
-  return <section className="itinerario-por-dias" aria-labelledby="itinerario-titulo">
+  const avisos = [...new Set(itinerario.advertencias)]
+  const numeroAvisos = avisos.length + (itinerario.parcial ? 1 : 0)
+  return <section className={`itinerario-por-dias${estiloRute ? ' ruta-compacta' : ''}`} aria-labelledby="itinerario-titulo">
+    {estiloRute && <PortadaItinerario configuracion={configuracion} />}
+    <div className={estiloRute ? 'ruta-planning' : undefined}>
     <h2 id="itinerario-titulo">Tu itinerario en {destinoNombre}</h2>
     <p>Las horas corresponden a la hora local del destino.</p>
     <p>
@@ -280,11 +307,11 @@ export default function ItinerarioPorDias({
         <> · {alojamiento.direccion}</>
       )}
     </p>
-    {!edicion && (itinerario.parcial || itinerario.advertencias.length > 0) && <aside className="itinerario-aviso itinerario-consejos" aria-label="Antes de tu viaje">
-      <h3>Antes de tu viaje</h3>
+    {!edicion && (itinerario.parcial || itinerario.advertencias.length > 0) && <details className="itinerario-aviso itinerario-consejos">
+      <summary>Antes de tu viaje <span className="itinerario-avisos-cantidad">{numeroAvisos} {numeroAvisos === 1 ? 'aviso' : 'avisos'}</span></summary>
       {itinerario.parcial && <p className="itinerario-plan-parcial">El plan puede dejar tiempo libre o algunos lugares fuera. Revisa las visitas de cada día.</p>}
-      {itinerario.advertencias.length > 0 && <ul>{[...new Set(itinerario.advertencias)].map(aviso => <li key={aviso}>{aviso}</li>)}</ul>}
-    </aside>}
+      {avisos.length > 0 && <ul>{avisos.map(aviso => <li key={aviso}>{aviso}</li>)}</ul>}
+    </details>}
     {dia ? <>
       <nav className="itinerario-navegacion" aria-label="Seleccionar día del itinerario">{itinerario.dias.map((elemento, indice) => <button type="button" key={elemento.fecha}
         aria-pressed={elemento.fecha === dia.fecha} onClick={() => { setFechaSeleccionada(elemento.fecha); edicion?.onDia(elemento.fecha); setSeleccion(null) }}>
@@ -299,7 +326,7 @@ export default function ItinerarioPorDias({
       <div className="itinerario-distribucion" data-vista-movil={vistaMovil}>
         <div id={`${id}-lista`} ref={lista} className="itinerario-lista-panel">
           <ContenidoDia key={dia.fecha} dia={dia} nombres={nombres} visitas={visitas} seleccionada={seleccionActual?.clave ?? null}
-            onSeleccionar={clave => seleccionar(clave, 'lista')} edicion={edicion} />
+            onSeleccionar={clave => seleccionar(clave, 'lista')} edicion={edicion} destinoFotos={estiloRute ? destinoNombre.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase() : undefined} />
         </div>
         <section id={`${id}-mapa`} className="itinerario-mapa-panel" aria-labelledby={`${id}-mapa-titulo`}>
           <h3 id={`${id}-mapa-titulo`}>Visitas del {fechaLocal(dia.fecha)}</h3>
@@ -322,5 +349,6 @@ export default function ItinerarioPorDias({
         </section>
       </div>
     </> : <p>No hay días disponibles en el itinerario.</p>}
+    </div>
   </section>
 }

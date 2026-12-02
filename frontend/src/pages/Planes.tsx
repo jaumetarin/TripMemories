@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
+import { Aviso } from '../components/Aviso'
+import { Icon } from '../assets/Icon'
 import { peticionApi } from '../sesion'
 import './Planes.css'
 
@@ -26,17 +28,20 @@ export function Planes({ usuarioId, onEntrar }: { usuarioId?: string; onEntrar: 
   const [oferta, setOferta] = useState<Plan[]>([])
   const [actual, setActual] = useState<PlanActual | null>(null)
   const [error, setError] = useState('')
+  const [mensaje, setMensaje] = useState('')
   const [cambiando, setCambiando] = useState(false)
   const [intento, setIntento] = useState(0)
   const [cargando, setCargando] = useState(true)
+  const errores = useRef<HTMLDivElement>(null)
+  useEffect(() => { if (error && !cambiando && !cargando) errores.current?.focus() }, [error, cambiando, cargando])
   const version = useRef(0)
   useEffect(() => {
     const consulta = ++version.current
     let vigente = true
     Promise.all([leer('/api/planes/oferta'), usuarioId ? leer('/api/planes/actual') : Promise.resolve(null)]).then(([planes, cuenta]) => {
       if (!Array.isArray(planes) || planes.length !== 2 || !planes.every(esPlan) || new Set(planes.map(p => p.plan)).size !== 2 || (usuarioId && !esPlanActual(cuenta))) throw new Error('El servidor ha devuelto una oferta de planes no válida.')
-      if (vigente && consulta === version.current) { setOferta(planes); setActual(cuenta as PlanActual | null) }
-    }).catch(e => { if (vigente && consulta === version.current) setError(e instanceof Error ? e.message : 'No se han podido cargar los planes.') })
+      if (vigente && consulta === version.current) { setOferta([...planes].sort((a, b) => a.plan === b.plan ? 0 : a.plan === 'FREE' ? -1 : 1)); setActual(cuenta as PlanActual | null) }
+    }).catch(e => { if (vigente && consulta === version.current) setError(e instanceof TypeError ? 'No hemos podido conectar. Vuelve a intentarlo.' : e instanceof Error ? e.message : 'No se han podido cargar los planes.') })
       .finally(() => { if (vigente && consulta === version.current) setCargando(false) })
     const invalidar = () => { version.current++ }
     return () => { vigente = false; invalidar() }
@@ -44,33 +49,50 @@ export function Planes({ usuarioId, onEntrar }: { usuarioId?: string; onEntrar: 
   async function cambiar(plan: NombrePlan) {
     if (cargando || cambiando) return
     const cambio = ++version.current
-    setCambiando(true); setError('')
+    setCambiando(true); setError(''); setMensaje('')
     try {
       const respuesta = await leer('/api/planes/demo/cambiar', plan)
       if (!esPlanActual(respuesta) || respuesta.plan !== plan) throw new Error('No se ha podido confirmar el cambio de plan. Vuelve a consultar tu cuenta.')
-      if (cambio === version.current) setActual(respuesta)
+      if (cambio === version.current) { setActual(respuesta); setMensaje(`Plan ${plan === 'FREE' ? 'Free' : 'Premium'} activado en modo demostración.`) }
     } catch (e) {
       if (cambio !== version.current) return
       setActual(null)
-      setError(e instanceof Error ? e.message : 'No se ha podido confirmar el cambio de plan.')
+      setError(e instanceof TypeError ? 'No hemos podido conectar. Vuelve a intentarlo.' : e instanceof Error ? e.message : 'No se ha podido confirmar el cambio de plan.')
       // La petición puede haber llegado al servidor aunque se haya perdido la respuesta.
-      try { const respuesta = await leer('/api/planes/actual'); if (cambio === version.current && esPlanActual(respuesta)) { setActual(respuesta); if (respuesta.plan === plan) setError('') } } catch { /* Mantener el estado desconocido. */ }
+      try { const respuesta = await leer('/api/planes/actual'); if (cambio === version.current && esPlanActual(respuesta)) { setActual(respuesta); if (respuesta.plan === plan) { setError(''); setMensaje(`Plan ${plan === 'FREE' ? 'Free' : 'Premium'} activado en modo demostración.`) } } } catch { /* Mantener el estado desconocido. */ }
     } finally { if (cambio === version.current) setCambiando(false) }
   }
-  return <section className="planes" aria-labelledby="planes-titulo">
-    <p className="antetitulo">ELIGE TU EXPERIENCIA</p><h1 id="planes-titulo">Compara los planes</h1>
-    <p>Genera itinerarios y guarda los recuerdos de tus viajes. Los límites corresponden a tu cuenta.</p>
-    {error && <p role="alert" className="error-viaje">{error}</p>}
-    {error && <button className="boton" type="button" disabled={cambiando || cargando} onClick={() => { version.current++; setCargando(true); setError(''); setIntento(i => i + 1) }}>Reintentar consulta</button>}
-    {cargando && <p role="status">Actualizando planes…</p>}
-    <div className="planes-tarjetas">{oferta.map(p => <article className="plan-tarjeta" key={p.plan}>
-      <h2>{p.plan === 'FREE' ? 'Free' : 'Premium'}</h2>
-      {actual?.plan === p.plan && <p className="plan-actual">Tu plan actual</p>}
-      <ul><li>{p.generacionesMes} generaciones al mes</li><li>{p.generacionesHora} generaciones por ventana móvil de 60 minutos</li><li>{p.cuotaBytes === 2147483648 ? '2 GiB' : `${p.cuotaBytes / 1048576} MiB`} para recuerdos</li></ul>
-      {actual?.demoHabilitada && actual.plan !== p.plan && <button className="boton boton-primario" type="button" disabled={cambiando || cargando} onClick={() => void cambiar(p.plan)}>{cambiando ? 'Actualizando…' : `Cambiar a ${p.plan === 'FREE' ? 'Free' : 'Premium'} (demo)`}</button>}
+  return <section className="planes" aria-labelledby="planes-titulo" aria-busy={cargando || cambiando}>
+    <header className="planes-encabezado">
+      <p className="planes-antetitulo">A TU MANERA</p>
+      <h1 id="planes-titulo">Un espacio para cada viaje.</h1>
+      <p>Planifica lo que viene. Guarda lo que se queda.</p>
+    </header>
+    {error && <Aviso tipo="error" ref={errores}>{error}<button className="boton" type="button" disabled={cambiando || cargando} onClick={() => { version.current++; setCargando(true); setError(''); setMensaje(''); setIntento(i => i + 1) }}>Reintentar consulta</button></Aviso>}
+    {mensaje && <Aviso tipo="confirmacion" onCerrar={() => setMensaje('')}>{mensaje}</Aviso>}
+    {cargando && <p className="planes-carga" role="status">Consultando los planes…</p>}
+    <div className="planes-tarjetas">{oferta.map(p => <article className={`plan-tarjeta${p.plan === 'PREMIUM' ? ' plan-destacado' : ''}`} key={p.plan} aria-labelledby={`plan-${p.plan}`}>
+      <div className="plan-etiquetas"><span className="plan-etiqueta">{p.plan === 'FREE' ? 'Para empezar a explorar' : 'Para seguir descubriendo'}</span>
+        {actual?.plan === p.plan && <span className="plan-actual">Tu plan actual</span>}</div>
+      <h2 id={`plan-${p.plan}`}>{p.plan === 'FREE' ? 'Free' : 'Premium'}</h2>
+      <p className="plan-descripcion">{p.plan === 'FREE' ? 'Organiza tus escapadas y reúne tus recuerdos en un mismo lugar.' : 'Más espacio para tus fotos y más rutas para seguir descubriendo.'}</p>
+      <ul>
+        <li><span aria-hidden="true">✓</span><span><strong>{p.generacionesMes}</strong> generaciones de itinerarios al mes</span></li>
+        <li><span aria-hidden="true">✓</span><span><strong>{p.generacionesHora}</strong> generaciones por cada periodo móvil de 60 minutos</span></li>
+        <li><span aria-hidden="true">✓</span><span><strong>{new Intl.NumberFormat('es-ES', { maximumFractionDigits: 1 }).format(p.cuotaBytes / (p.cuotaBytes >= 1073741824 ? 1073741824 : 1048576))} {p.cuotaBytes >= 1073741824 ? 'GiB' : 'MiB'}</strong> para tus recuerdos</span></li>
+        <li><span aria-hidden="true">✓</span><span>Álbumes privados</span></li>
+      </ul>
+      <div className="plan-accion">
+        {actual?.plan === p.plan ? <p className="plan-en-uso"><Icon name="usuario" /> Este es tu plan</p>
+          : actual?.demoHabilitada ? <button className={`boton ${p.plan === 'PREMIUM' ? 'boton-acento' : 'boton-secundario'}`} type="button" disabled={cambiando || cargando} onClick={() => void cambiar(p.plan)}>{cambiando ? 'Actualizando…' : `Probar ${p.plan === 'FREE' ? 'Free' : 'Premium'} en demo`}<Icon name="flecha" /></button>
+          : !usuarioId ? <button className="boton boton-secundario" type="button" onClick={onEntrar}>Iniciar sesión <Icon name="flecha" /></button>
+          : <p className="plan-no-disponible">{actual ? 'Contratación próximamente' : 'Consulta tu plan para ver las opciones disponibles.'}</p>}
+      </div>
     </article>)}</div>
-    <p>Disponibles ahora: creación de itinerarios y álbum de recuerdos. El cambio de plan, cuando está habilitado, es una demostración.</p>
-    <p>Previsto para Sprint 3: variantes, compartir y compra de Premium. Estas funciones aún no están disponibles.</p>
-    {!usuarioId && <button className="boton" type="button" onClick={onEntrar}>Inicia sesión para ver tu plan</button>}
+    {oferta.length > 0 && <footer className="planes-notas">
+      <p>Los límites se aplican a tu cuenta.</p>
+      <p>{actual?.demoHabilitada ? 'Puedes probar el cambio de plan en modo demostración. No se realizan cobros ni se contratan suscripciones.' : 'La compra de Premium aún no está disponible. No se realizan cobros desde esta pantalla.'}</p>
+      {!usuarioId && <p>Inicia sesión para consultar tu plan actual.</p>}
+    </footer>}
   </section>
 }

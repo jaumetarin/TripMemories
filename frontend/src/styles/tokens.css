@@ -1,0 +1,44 @@
+/* Shared values from the supplied Figma Make export. No page layouts belong here. */
+:root {
+  --rute-blue: #cfe9fa;
+  --rute-cream: #faffe9;
+  --rute-orange: #ff4e00;
+  --rute-paper: #fff;
+  --rute-ink: #10120d;
+  --rute-line: #2c2e26;
+  --rute-muted: #62665c;
+  --rute-blue-hover: #b9ddf4;
+  --rute-cream-hover: #f0f7d6;
+  --rute-orange-hover: #ec4900;
+  --rute-neutral-hover: #f1f3eb;
+  --rute-disabled: #f1f1ec;
+  --rute-selection: #ffb08d;
+  --rute-danger: #9c272d;
+  --rute-danger-surface: #fff3f2;
+  --rute-success: #205d3c;
+  --rute-success-surface: #edf7f0;
+  --rute-font-body: 'Onest', sans-serif;
+  --rute-font-heading: 'Bricolage Grotesque', sans-serif;
+  --rute-text-small: .8125rem;
+  --rute-text-base: 1rem;
+  --rute-leading: 1.6;
+  --rute-space-1: 4px;
+  --rute-space-2: 8px;
+  --rute-space-3: 12px;
+  --rute-space-4: 16px;
+  --rute-space-5: 24px;
+  --rute-space-6: 32px;
+  --rute-space-7: 48px;
+  --rute-radius-small: 12px;
+  --rute-radius-card: 28px;
+  --rute-radius-pill: 999px;
+  --rute-border: 1px solid var(--rute-line);
+  --rute-control-height: 44px;
+  --rute-transition: 160ms ease;
+
+  /* Compatibility with the existing screens as they are migrated one at a time. */
+  --primario: var(--rute-ink);
+  --primario-hover: var(--rute-line);
+  --secundario: var(--rute-muted);
+  --borde: var(--rute-line);
+}

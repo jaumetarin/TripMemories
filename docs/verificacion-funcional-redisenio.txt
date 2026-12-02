@@ -1,0 +1,32 @@
+VERIFICACIÓN FUNCIONAL DEL REDISEÑO DE RUTE
+Fecha: 2 de diciembre de 2026
+Referencia: main / 9595b78, sin cambios posteriores en origin/main al preparar el PR.
+
+COMPARACIÓN CON LA INTERFAZ ANTERIOR
+Se localizaron las llamadas a las operaciones importadas de api, sesion, viajes, edicion y recuerdos en la versión anterior y en la nueva, incluidas las pantallas extraídas. Las 48 operaciones distintas siguen llamadas desde la interfaz; no desaparece ninguna. Esta comprobación se complementó con revisión de los eventos, estados, bloqueos y propiedades transmitidas entre componentes.
+
+CAPACIDADES CONSERVADAS
+- Cuenta: registro, requisitos de contraseña, confirmación, verificación, reenvío, login, logout, CSRF, caducidad y sincronización de sesión entre pestañas.
+- Datos del viaje: búsqueda y selección de destino/alojamiento, entrada de fechas manual y calendario, horas locales, duración y validación del servidor. Destino/fechas y alojamiento/horas pasan a dos pantallas.
+- Preferencias: intereses, exclusiones por categoría y subcategoría, gasto, distancia, comida, descansos y margen. Se mantienen los códigos y valores del servidor.
+- Lugares: muestra, búsqueda local, ampliación explícita, carga de más resultados, catálogo completo, prioridades obligatorio/preferido/evitado, retirada, límites y revisión de compatibilidad. Lista y mapa siguen sincronizados.
+- Generación: confirmar configuración, volver a editar, consultar cuotas, resultados reutilizados, generación, obligatorios pendientes, respuestas parciales y errores recuperables.
+- Resultado: todos los tipos de bloque, días, horarios, traslados, comida y alternativas, coste, fuentes, detalle de visitas, advertencias, candidatos y mapa con trazados reales. El carrusel no elimina actividades; los detalles están plegados.
+- Persistencia: guardar desde generación, actualizar viaje por revisión, abrir viajes, recargar, cambiar título y editar configuración.
+- Editor: mover por posición o arrastrar, sustituir, eliminar, deshacer, recalcular rutas, recuperar borrador, conflictos y aceptación de avisos antes de guardar. Se conservan las protecciones de revisión y salida.
+- Eliminación: conservar recuerdos por defecto, eliminar fotos solo al elegirlo, reintentar operaciones pendientes y mantener cancelación.
+- Recuerdos: álbum vinculado al viaje, subir JPEG/PNG, límites y cuota, estados pendientes, miniaturas, original, anterior/siguiente, descarga validada por tamaño/tipo, borrar foto o álbum y mantener viaje.
+- Perfil: datos reales en consulta, como antes. La edición de nombre/correo no existía y no se simula.
+- Planes: oferta real Free/Premium, plan actual, cambio demo condicionado por el servidor, recuperación tras respuesta incierta y ausencia de cobros reales.
+
+VALIDACIÓN
+- Suite completa del servidor: 765 pruebas, 0 fallos, 0 errores, 0 omitidas.
+- Dos pruebas existentes dependían de que el 1 de diciembre de 2026 no hubiese pasado. Se fija su reloj a enero de 2026, sin cambiar aserciones ni lógica de producción, siguiendo el patrón ya usado en el proyecto.
+- Compilación TypeScript/Vite y comprobación de estilo del frontend.
+- Revisión previa de interfaz: 72 mediciones de anchura, 320/390/760/1440 px, sin desbordamientos de página; recorridos con respuestas aisladas para no modificar datos reales.
+
+CAMBIOS DE PRESENTACIÓN INTENCIONADOS
+Cabecera y pie compartidos; sesión en desplegable; fotos originales; pasos separados; detalles y avisos plegados; carrusel de bloques; filtros; mapa junto a la lista en ordenador y vistas en móvil. Newsletter, búsqueda global, redes y enlaces sin destino están marcados como pendientes, según decisión del usuario; no sustituyen funciones que existieran.
+
+LÍMITES
+No se afirma que estas pruebas cubran todos los posibles fallos de proveedores externos. La suite usa servicios simulados y PostgreSQL efímero; las pruebas de interfaz usan respuestas aisladas para acciones mutables. No se modifica la base de desarrollo ni se consumen generaciones reales en esta revisión.

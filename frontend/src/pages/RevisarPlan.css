@@ -1,47 +1,56 @@
-.crear-viaje-revision { max-width: 840px; }
-.revision-consumo { margin: 18px 0; padding: 16px 18px; border: 1px solid #dce6e1; border-radius: 12px; background: #f1f6f3; color: #355349; }
-.revision-consumo p { margin: 4px 0; font-size: .8rem; line-height: 1.65; }
-.revision-consumo p:first-child { font-weight: 600; }
-.revision-consumo button { margin-top: 8px; padding: 0; border: 0; background: none; color: #066b5e; font-size: .78rem; text-decoration: underline; text-underline-offset: 3px; }
-.crear-viaje-revision .crear-intro, .revision-plan { max-width: 680px; margin-left: auto; margin-right: auto; }
-.crear-viaje-revision .crear-intro { text-align: left; }
-.crear-viaje-revision .antetitulo { color: var(--primario); margin-bottom: 9px; }
-.crear-viaje-revision .crear-intro h1 { font-size: clamp(1.65rem, 3vw, 2rem); letter-spacing: -.035em; }
-.crear-viaje-revision .subtitulo { margin-top: 9px; font-size: .88rem; line-height: 1.6; }
-.revision-plan { margin-top: 26px; }
-.revision-tarjetas { display: grid; gap: 12px; }
-.revision-tarjeta { display: flex; align-items: flex-start; gap: 20px; padding: 20px 22px; border: 1px solid var(--borde); border-radius: 15px; background: white; }
+.crear-viaje.crear-viaje-revision { max-width: 1180px; }
+.revision-plan { margin-top: 0; }
+.revision-plan > h1 { font-size: 2rem; margin-bottom: 12px; outline: none; }
+.revision-introduccion { color: var(--rute-muted); font-size: .9rem; line-height: 1.6; margin-bottom: 30px; }
+.revision-resumen { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.8fr); border: var(--rute-border); border-radius: 30px; background: var(--rute-cream); overflow: hidden; }
+.revision-portada { position: relative; min-height: 420px; min-width: 0; }
+.revision-portada > img { position: absolute; width: 100%; height: 100%; object-fit: cover; }
+.revision-portada .destino-mapa { margin: 0; width: 100%; height: 100%; min-height: 420px; border: 0; border-radius: 0; }
+.revision-tarjetas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 25px 28px; padding: 32px; }
+.revision-tarjeta { display: flex; align-items: flex-start; gap: 12px; min-width: 0; }
 .revision-tarjeta-contenido { flex: 1; min-width: 0; }
-.revision-tarjeta h2 { margin: 0 0 7px; color: var(--secundario); font-size: .65rem; font-weight: 550; letter-spacing: .55px; line-height: 1.5; text-transform: uppercase; }
-.revision-valor { font-size: .85rem; line-height: 1.6; overflow-wrap: anywhere; }
+.revision-tarjeta h2 { font-family: var(--rute-font-body); font-size: .8rem; font-weight: 400; color: var(--rute-muted); margin-bottom: 8px; }
+.revision-valor { font-size: .9rem; line-height: 1.6; overflow-wrap: anywhere; }
 .revision-valor + .revision-valor { margin-top: 5px; }
-.revision-prioridades { display: grid; gap: 9px; margin: 0; padding: 0; list-style: none; }
-.revision-prioridades li { display: flex; flex-wrap: wrap; align-items: center; gap: 7px 10px; font-size: .85rem; line-height: 1.6; overflow-wrap: anywhere; }
-.revision-problemas { padding-left: 20px; margin: 12px 0; }
+.revision-ayuda { margin-top: 9px; font-size: .7rem; color: var(--rute-muted); line-height: 1.6; }
+.revision-editar { padding: 3px 0; min-height: 32px; border: 0; background: transparent; color: var(--rute-ink); text-decoration: underline; text-underline-offset: 3px; font: inherit; font-size: .72rem; cursor: pointer; }
+.revision-editar:disabled { opacity: .5; cursor: not-allowed; }
+.revision-prioridades { display: grid; gap: 10px; padding: 0; list-style: none; }
+.revision-prioridades li { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; font-size: .85rem; overflow-wrap: anywhere; }
+.revision-nota { display: flex; gap: 10px; align-items: start; color: var(--rute-muted); font-size: .75rem; line-height: 1.7; margin: 26px 0 18px; }
+.revision-nota .icono { width: 18px; height: 18px; flex-shrink: 0; margin-top: 2px; }
+.revision-estado { padding: 16px 20px; border: var(--rute-border); border-radius: 20px; background: var(--rute-blue); color: var(--rute-ink); font-size: .85rem; line-height: 1.6; }
+.revision-consumo { border: var(--rute-border); border-radius: 24px; padding: 20px; margin: 22px 0; background: white; }
+.revision-consumo p { font-size: .75rem; line-height: 1.7; color: var(--rute-muted); margin: 5px 0; }
+.revision-consumo button { padding: 8px 0 0; border: 0; background: transparent; color: inherit; font: inherit; font-size: .75rem; text-decoration: underline; text-underline-offset: 3px; }
+.revision-problemas { margin: 12px 0; padding-left: 20px; }
 .revision-problemas li { margin: 8px 0; }
-.revision-corregir { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
-.revision-corregir .boton { padding: 10px 14px; font-size: .76rem; white-space: normal; }
-.revision-ayuda { margin-top: 8px; color: var(--secundario); font-size: .72rem; line-height: 1.6; }
-.revision-editar { flex-shrink: 0; min-height: 32px; padding: 6px 0 6px 8px; margin-top: -6px; border: 0; border-radius: 5px; background: transparent; color: var(--primario); font-size: .75rem; }
-.revision-editar:hover { color: var(--primario-hover); text-decoration: underline; text-underline-offset: 4px; }
-.revision-nota { display: flex; align-items: flex-start; gap: 10px; margin: 24px 0; color: var(--secundario); font-size: .75rem; line-height: 1.65; }
-.revision-nota .icono { width: 17px; height: 17px; margin-top: 2px; color: var(--primario); }
-.revision-acciones { display: flex; justify-content: space-between; gap: 14px; padding-top: 24px; border-top: 1px solid var(--borde); }
-.revision-atras { background: transparent; color: var(--secundario); border-color: #dcdce2; }
-.revision-atras:hover { background: white; color: var(--primario); }
-.revision-generacion { margin-top: 12px; color: var(--secundario); text-align: right; font-size: .7rem; }
-.revision-estado { padding: 14px 16px; margin-bottom: 20px; border: 1px solid #cfe4dc; border-radius: 12px; background: #f0f7f3; color: #246555; font-size: .8rem; line-height: 1.6; }
-.revision-editar:disabled { opacity: .55; text-decoration: none; }
+.revision-corregir { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+.revision-corregir .boton { padding: 10px 14px; font-size: .75rem; white-space: normal; }
+.revision-acciones { display: flex; justify-content: space-between; gap: 14px; margin-top: 26px; }
 .revision-acciones .boton { white-space: normal; }
-.acciones-preferencias .boton-primario { max-width: 70%; }
-.grupo-preferencias[tabindex="-1"]:focus { outline: 2px solid var(--primario); outline-offset: 9px; border-radius: 8px; }
+.revision-generacion { font-size: .72rem; line-height: 1.6; color: var(--rute-muted); text-align: right; margin: 14px 0 0; }
+.grupo-preferencias[tabindex="-1"]:focus { outline: 2px solid var(--rute-orange); outline-offset: 8px; border-radius: 8px; }
 #editar-intereses, #editar-exclusiones, #editar-gasto, #distancia-actividades,
 #editar-destino input, #fecha-llegada, #hora-llegada, #alojamiento { scroll-margin-top: 140px; }
-@media (max-width: 520px) {
-  .revision-plan { margin-top: 23px; }
-  .revision-tarjeta { padding: 17px 16px; gap: 12px; border-radius: 13px; }
-  .revision-editar { min-height: 36px; }
-  .revision-acciones { flex-direction: column-reverse; }
-  .revision-acciones .boton { width: 100%; }
-  .revision-generacion { text-align: center; }
+@media (max-width: 1000px) {
+ .revision-resumen { grid-template-columns: minmax(0, .7fr) minmax(0, 1.5fr); }
+ .revision-tarjetas { gap: 24px; padding: 26px; }
+ .revision-tarjeta { flex-direction: column; gap: 4px; }
+}
+@media (max-width: 760px) {
+ .revision-resumen { grid-template-columns: 1fr; }
+ .revision-portada { min-height: 280px; height: 280px; }
+ .revision-portada .destino-mapa { min-height: 280px; }
+ .revision-tarjetas { padding: 24px; gap: 28px 20px; }
+ .revision-plan > h1 { font-size: 1.95rem; }
+ .revision-acciones { flex-wrap: wrap; }
+ .revision-acciones .boton { min-width: 0; padding-inline: 18px; }
+}
+@media (max-width: 420px) {
+ .revision-tarjetas { grid-template-columns: 1fr; }
+ .revision-tarjeta { flex-direction: row; gap: 12px; }
+ .revision-acciones { flex-direction: column-reverse; }
+ .revision-acciones .boton { width: 100%; }
+ .revision-generacion { text-align: left; }
 }
