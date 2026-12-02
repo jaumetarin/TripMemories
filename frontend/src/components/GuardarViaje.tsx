@@ -4,8 +4,8 @@ import { actualizarViaje, guardarViaje } from '../viajes'
 import type { DestinoGuardado } from '../viajes'
 import '../pages/MisViajes.css'
 
-type Props = { generacionId: string | null; tituloInicial: string; destino?: DestinoGuardado; onVerViajes: () => void; onGuardado: (viaje: DestinoGuardado) => void }
-export function GuardarViaje({ generacionId, tituloInicial, destino, onVerViajes, onGuardado }: Props) {
+type Props = { generacionId: string | null; tituloInicial: string; destino?: DestinoGuardado; onVerViajes: () => void; onGuardado: (viaje: DestinoGuardado) => void; onPendiente?: (pendiente: boolean) => void }
+export function GuardarViaje({ generacionId, tituloInicial, destino, onVerViajes, onGuardado, onPendiente }: Props) {
   const [titulo, setTitulo] = useState(tituloInicial)
   const [guardado, setGuardado] = useState<DestinoGuardado | null>(destino ?? null)
   const [confirmado, setConfirmado] = useState(false)
@@ -16,6 +16,7 @@ export function GuardarViaje({ generacionId, tituloInicial, destino, onVerViajes
   useEffect(() => () => peticion.current?.abort(), [])
   useEffect(() => { if (error) aviso.current?.focus() }, [error])
   const sinCambios = confirmado && titulo.trim() === guardado?.titulo
+  useEffect(() => { onPendiente?.(!sinCambios) }, [sinCambios, onPendiente])
   async function enviar(evento: SubmitEvent<HTMLFormElement>) {
     evento.preventDefault()
     if (!generacionId || peticion.current || sinCambios) return

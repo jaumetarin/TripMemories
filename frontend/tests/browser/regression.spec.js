@@ -7,6 +7,7 @@ test.beforeEach(async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-12-02T12:00:00Z'))
   await page.route(/https?:\/\/(?!127\.0\.0\.1)/, route => route.abort())
   await page.route('**/api/**', route => route.fulfill({ status: 501, json: { mensaje: 'API sin configurar en la prueba' } }))
+  await page.route('**/test-tiles/**',route=>route.fulfill({path:'public/brand/bird.png',contentType:'image/png'}))
   await page.route('**/api/auth/csrf', route => route.fulfill({ json: { token: 'test-csrf', cabecera: 'X-CSRF-TOKEN' } }))
 })
 
@@ -139,10 +140,12 @@ for (const nuevo of [false, true]) test(`configuración ${nuevo ? 'nueva' : 'exi
     return route.fulfill(generated===1 ? {status:503,json:{mensaje:'Generación de prueba no disponible.'}} : {json:itinerary,headers:{'X-Itinerario-Id':'generacion-prueba'}})
   })
   let saves=0
-  await page.route(nuevo ? '**/api/viajes/desde-generacion/*' : `**/api/viajes/${id}/desde-generacion/*`,route=>{
+  const saveRoute=route=>{
     saves++
-    return route.fulfill(saves===1 ? {status:503,json:{mensaje:'No se ha podido guardar la prueba.'}} : {json:{id,revision:2}})
-  })
+    return route.fulfill(saves===1 || saves===3 ? {status:503,json:{mensaje:'No se ha podido guardar la prueba.'}} : {json:{id,revision:saves}})
+  }
+  await page.route('**/api/viajes/desde-generacion/*',saveRoute)
+  await page.route(`**/api/viajes/${id}/desde-generacion/*`,saveRoute)
   await page.route('**/api/destinos?*',route=>route.fulfill({json:[config.destino]}))
   await open(page,nuevo ? 'crear-nuevo' : 'crear')
   if(nuevo) {
@@ -177,6 +180,24 @@ for (const nuevo of [false, true]) test(`configuración ${nuevo ? 'nueva' : 'exi
   await expect(status).toBeVisible()
   expect(generated).toBe(2)
   expect(saves).toBe(2)
+  await page.locator('.resultado-guardar > summary').click()
+  const title=page.getByLabel('Título del viaje',{exact:true})
+  const savedTitle=await title.inputValue()
+  await title.fill('Título pendiente')
+  await expect(status).toContainText('Cambios sin guardar.')
+  await title.fill(savedTitle)
+  await expect(status).toHaveText('Ruta guardada en Mis viajes.')
+  await expect(page.getByRole('button',{name:'Guardado',exact:true})).toBeDisabled()
+  await title.fill('Título pendiente')
+  await page.locator('.resultado-guardar > summary').click()
+  await expect(status).toContainText('Cambios sin guardar.')
+  await page.locator('.resultado-guardar > summary').click()
+  await page.getByRole('button',{name:'Guardar cambios',exact:true}).click()
+  await expect(page.getByRole('alert')).toContainText('No se ha podido guardar la prueba.')
+  await expect(status).toContainText('Cambios sin guardar.')
+  await page.getByRole('button',{name:'Guardar cambios',exact:true}).click()
+  await expect(status).toHaveText('Ruta guardada en Mis viajes.')
+  expect(saves).toBe(4)
 })
 
 
@@ -196,4 +217,23 @@ test('álbumes: portadas predeterminadas ligeras y miniaturas privadas intactas'
   expect(await cover.evaluate(e=>e.currentSrc)).toContain('.webp')
   await expect(page.locator('.album-portada img').nth(1)).toHaveAttribute('src',`/api/fotos/${privatePhoto}/miniatura`)
   expect(images.filter(url=>url.includes('/images/') && url.endsWith('.png'))).toEqual([])
+})
+
+
+test('mapas: destino, lugares y ruta respetan el proveedor configurado', async ({page}) => {
+  await page.route('**/api/lugares/buscar',route=>route.fulfill({json:catalog}))
+  const externalTiles=[]
+  page.on('request',req=>{if(req.url().includes('tile.openstreetmap.org')) externalTiles.push(req.url())})
+  for(const screen of ['crear','lugares','ruta']) {
+    await open(page,screen)
+    const mapButton=page.getByRole('button',{name:'Mapa',exact:true})
+    if(await mapButton.isVisible()) await mapButton.click()
+    const tiles=page.locator('.leaflet-tile')
+    await expect(tiles.first()).toHaveAttribute('src',/^http:\/\/127\.0\.0\.1:4174\/test-tiles\//)
+    await expect.poll(()=>tiles.evaluateAll(images=>images.every(img=>img.complete && img.naturalWidth>0))).toBe(true)
+    const urls=await tiles.evaluateAll(images=>images.map(img=>img.src))
+    expect(urls.every(url=>url.includes('/test-tiles/'))).toBe(true)
+    await expect(page.locator('.leaflet-control-attribution').first()).toContainText('Teselas de prueba')
+  }
+  expect(externalTiles).toEqual([])
 })

@@ -46,3 +46,9 @@ Segunda revisión de PR (2026-12-02)
 - El resultado muestra siempre Ruta sin guardar, Cambios sin guardar o Ruta guardada en Mis viajes, incluso con el panel de guardado cerrado. Solo cambia a guardada tras la confirmación de la API; un fallo mantiene el estado pendiente.
 - Pruebas ampliadas para rutas nuevas y existentes, error/reintento de guardado, portadas y carrusel sin altura desplazable residual, en escritorio y móvil. Todos los datos de las pruebas son aislados.
 - Validación final: 16 pruebas de navegador superadas; lint, compilación y git diff --check correctos. Persiste el aviso conocido del paquete principal >500 kB.
+
+Tercera revisión de PR (2026-12-02)
+- GuardarViaje comunica si su contenido sigue pendiente. El aviso del resultado refleja los cambios del título después de guardar y recupera el estado guardado si se restaura el título original. Los fallos de guardado mantienen el aviso pendiente.
+- Los tres mapas comparten URL de teselas y atribución en configuracionMapa.ts; respetan VITE_MAP_TILES_URL y VITE_MAP_ATTRIBUTION, con OpenStreetMap por defecto.
+- Las pruebas recorren edición/restauración/reintento del título en rutas nuevas y existentes y verifican teselas y atribución en destino, lugares e itinerario, con un proveedor local de prueba.
+- Validación final: 18 pruebas de navegador superadas; lint, compilación y git diff --check correctos. Persiste el aviso conocido del paquete principal >500 kB.

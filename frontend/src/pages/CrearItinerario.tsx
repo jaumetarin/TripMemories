@@ -103,6 +103,7 @@ export function CrearItinerario({ onVolver, onVerViajes, viajeInicial }: CrearIt
   const [resultadoReutilizado, setResultadoReutilizado] = useState(false)
   const [generacionId, setGeneracionId] = useState<string | null>(null)
   const [resultadoGuardado, setResultadoGuardado] = useState<DestinoGuardado | null>(null)
+  const [guardadoPendiente, setGuardadoPendiente] = useState(true)
   const peticion = useRef<AbortController | null>(null)
   const peticionConfirmacion = useRef<AbortController | null>(null)
   const peticionGeneracion = useRef<AbortController | null>(null)
@@ -382,6 +383,7 @@ export function CrearItinerario({ onVolver, onVerViajes, viajeInicial }: CrearIt
       setItinerario(generado.itinerario)
       setGeneracionId(generado.generacionId)
       setResultadoGuardado(null)
+      setGuardadoPendiente(true)
       setResultadoReutilizado(generado.reutilizado)
       setVistaResultado('plan')
       setPaso('resultado')
@@ -464,14 +466,14 @@ export function CrearItinerario({ onVolver, onVerViajes, viajeInicial }: CrearIt
         <div className="resultado-itinerario" hidden={paso !== 'resultado'}>
           <button className="boton-volver" type="button" onClick={mostrarResumen}>← Volver al resumen</button>
           {resultadoReutilizado && <p className="resultado-nota" role="status">Itinerario recuperado sin consumir una generación.</p>}
-          <p className="resultado-estado-guardado" role="status">{resultadoGuardado
+          <p className="resultado-estado-guardado" role="status">{resultadoGuardado && !guardadoPendiente
             ? 'Ruta guardada en Mis viajes.'
             : destinoGuardado ? 'Cambios sin guardar. El viaje anterior se conserva hasta que guardes esta ruta.'
               : 'Ruta sin guardar. Guárdala para encontrarla después en Mis viajes.'}</p>
           <details className="resultado-guardar"><summary>{destinoGuardado ? 'Guardar cambios del viaje' : 'Guardar ruta'}</summary>
           <GuardarViaje key={generacionId ?? 'sin-identificador'} generacionId={generacionId}
             tituloInicial={destinoGuardado?.titulo ?? `Viaje a ${configuracionConfirmada.destino.nombre}`}
-            destino={destinoGuardado} onGuardado={guardado => { setDestinoGuardado(guardado); setResultadoGuardado(guardado) }}
+            destino={destinoGuardado} onPendiente={setGuardadoPendiente} onGuardado={guardado => { setDestinoGuardado(guardado); setResultadoGuardado(guardado) }}
             onVerViajes={onVerViajes} />
           </details>
           <nav className="resultado-vistas" aria-label="Vistas del resultado">
