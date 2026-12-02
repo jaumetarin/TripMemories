@@ -201,6 +201,7 @@ function ContenidoDia({ dia, nombres, visitas, seleccionada, onSeleccionar, edic
   destinoFotos?: string
 }) {
   const carrusel = useRef<HTMLOListElement>(null)
+  const [indiceActivo, setIndiceActivo] = useState(0)
   useEffect(() => {
     const lista = carrusel.current
     if (!lista || destinoFotos === undefined) return
@@ -214,6 +215,7 @@ function ContenidoDia({ dia, nombres, visitas, seleccionada, onSeleccionar, edic
         const visible = tarjetas.reduce<HTMLElement | null>((actual, tarjeta) =>
           !actual || Math.abs(tarjeta.getBoundingClientRect().left - borde) < Math.abs(actual.getBoundingClientRect().left - borde) ? tarjeta : actual, null)
         if (visible) {
+          setIndiceActivo(tarjetas.indexOf(visible))
           tarjetas.forEach(tarjeta => tarjeta.toggleAttribute('data-fuera-vista', tarjeta !== visible))
           const estilo = getComputedStyle(lista)
           const marco = lista.offsetHeight - lista.clientHeight
@@ -240,7 +242,8 @@ function ContenidoDia({ dia, nombres, visitas, seleccionada, onSeleccionar, edic
   function desplazar(sentido: number) {
     const lista = carrusel.current
     if (!lista) return
-    lista.scrollBy({ left: sentido * lista.clientWidth, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
+    const tarjeta = lista.children[Math.max(0, Math.min(lista.children.length - 1, indiceActivo + sentido))] as HTMLElement | undefined
+    tarjeta?.scrollIntoView({ block: 'nearest', inline: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
   }
   const tieneVentana = dia.inicioDisponible !== null && dia.finDisponible !== null
   const porClave = new Map(visitas.map(visita => [visita.clave, visita]))
@@ -255,7 +258,7 @@ function ContenidoDia({ dia, nombres, visitas, seleccionada, onSeleccionar, edic
           alSoltar={bloque.tipo === 'VISITA' && edicion ? actividad => edicion.soltar(bloque, dia.fecha, actividad) : undefined} />
       })}</ol>
         : <p>No hay bloques programados para este día.</p>}
-    {destinoFotos !== undefined && dia.bloques.length > 1 && <div className="ruta-carrusel-controles"><button type="button" aria-label="Actividades anteriores" onClick={() => desplazar(-1)}>←</button><span>Desliza para recorrer el día</span><button type="button" aria-label="Actividades siguientes" onClick={() => desplazar(1)}>→</button></div>}
+    {destinoFotos !== undefined && dia.bloques.length > 1 && <div className="ruta-carrusel-controles"><button type="button" aria-label="Actividades anteriores" disabled={indiceActivo === 0} onClick={() => desplazar(-1)}>←</button><span role="status">Actividad {indiceActivo + 1} de {dia.bloques.length}</span><button type="button" aria-label="Actividades siguientes" disabled={indiceActivo === dia.bloques.length - 1} onClick={() => desplazar(1)}>→</button></div>}
     {edicion?.pieDia(dia)}
   </div>
 }
@@ -303,8 +306,8 @@ export default function ItinerarioPorDias({
     if (!seleccionActual) return
     const frame = requestAnimationFrame(() => {
       const elemento = tarjeta(seleccionActual.clave)
-      if (elemento?.getClientRects().length) elemento.scrollIntoView({
-        block: 'nearest', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+      if (elemento?.getClientRects().length) (elemento.closest('li') ?? elemento).scrollIntoView({
+        block: 'nearest', inline: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
       })
     })
     return () => cancelAnimationFrame(frame)

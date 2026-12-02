@@ -17,6 +17,16 @@ export function GuardarViaje({ generacionId, tituloInicial, destino, onVerViajes
   useEffect(() => { if (error) aviso.current?.focus() }, [error])
   const sinCambios = confirmado && titulo.trim() === guardado?.titulo
   useEffect(() => { onPendiente?.(!sinCambios) }, [sinCambios, onPendiente])
+  const protegerSalida = guardando || titulo.trim() !== (confirmado ? guardado?.titulo : tituloInicial.trim())
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent('rute-edicion-pendiente', { detail: protegerSalida }))
+    const proteger = (evento: BeforeUnloadEvent) => { if (protegerSalida) { evento.preventDefault(); evento.returnValue = '' } }
+    window.addEventListener('beforeunload', proteger)
+    return () => {
+      window.removeEventListener('beforeunload', proteger)
+      window.dispatchEvent(new CustomEvent('rute-edicion-pendiente', { detail: false }))
+    }
+  }, [protegerSalida])
   async function enviar(evento: SubmitEvent<HTMLFormElement>) {
     evento.preventDefault()
     if (!generacionId || peticion.current || sinCambios) return

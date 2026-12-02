@@ -116,21 +116,35 @@ test('guardar, abrir, cambiar título y editar actividades sin perder el viaje',
 
 test('inicio: sirve fotos adaptadas y mantiene las acciones de navegación', async ({page}) => {
   await page.route('**/api/auth/sesion',route=>route.fulfill({status:401,json:{}}))
+  const assets=[]
+  page.on('request',r=>assets.push(r.url()))
   await page.goto('/')
   await expect(page.locator('.inicio-foto-principal')).toBeVisible()
   await expect.poll(()=>page.locator('.inicio-foto-principal').evaluate(e=>e.complete && e.naturalWidth>0)).toBe(true)
   expect(await page.locator('.inicio-foto-principal').evaluate(e=>e.currentSrc)).toContain('.webp')
+  await page.evaluate(()=>document.fonts.ready)
+  const fonts=assets.filter(url=>url.includes('/fonts/'))
+  expect(fonts.length).toBeGreaterThan(0)
+  expect(fonts.every(url=>url.endsWith('.woff2'))).toBe(true)
+  expect(assets.some(url=>/\/src\/pages\/(CrearItinerario|MisViajes|MisRecuerdos|Planes|MiPerfil)/.test(url))).toBe(false)
   await page.getByRole('button',{name:'Crear viaje',exact:true}).last().click()
   await expect(page.getByRole('heading',{name:'Qué bien verte de nuevo.'})).toBeVisible()
 })
 
-for (const nuevo of [false, true]) test(`configuración ${nuevo ? 'nueva' : 'existente'}: genera, reintenta y muestra el estado de guardado`, async ({page}) => {
+for (const nuevo of [false, true, 'app']) test(`configuración ${nuevo==='app' ? 'desde la aplicación' : nuevo ? 'nueva' : 'existente'}: genera, reintenta y muestra el estado de guardado`, async ({page}) => {
   let generated = 0
   await page.route('**/api/itinerarios/catalogo-preferencias', route=>route.fulfill({json:[{codigo:'ARTE',nombre:'Arte',subcategorias:[]},{codigo:'NATURALEZA',nombre:'Naturaleza',subcategorias:[]}]}))
   await page.route('**/api/itinerarios/opciones-gasto-distancia',route=>route.fulfill({json:{nivelesGasto:[{codigo:'MODERADO',nombre:'Moderado',descripcion:'Gasto moderado'}],distanciaMinimaKm:1,distanciaMaximaKm:20,pasoDistanciaKm:1,nivelGastoInicial:'MODERADO',distanciaInicialKm:5,significadoGasto:'Por actividad',significadoDistancia:'Desde el alojamiento'}}))
   await page.route('**/api/itinerarios/validar-fecha-hora',route=>route.fulfill({json:{...route.request().postDataJSON(),duracionDias:1}}))
   await page.route('**/api/itinerarios/validar-preferencias',route=>route.fulfill({json:route.request().postDataJSON()}))
-  await page.route('**/api/lugares/buscar',route=>route.fulfill({json:catalog}))
+  let selections=[], warnings=[]
+  await page.route('**/api/lugares/buscar',route=>route.fulfill({json:{...catalog,selecciones:selections,avisos:warnings}}))
+  await page.route('**/api/lugares/seleccion',route=>{
+    const body=route.request().postDataJSON()
+    selections=body.estado ? [{lugar:catalog.lugares[0],estado:body.estado}] : []
+    warnings=body.estado ? ['Aviso temporal de selección'] : []
+    return route.fulfill({json:{...catalog,selecciones:selections,avisos:warnings}})
+  })
   await page.route('**/api/lugares/revisar',route=>route.fulfill({json:catalog}))
   await page.route('**/api/itinerarios/consumo',route=>route.fulfill({json:{limite:3,restantes:3,enCurso:false,reinicio:'2027-01-01T00:00:00Z',limiteMensual:20,restantesMensuales:20,reinicioMensual:'2027-01-01T00:00:00Z'}}))
   await page.route('**/api/itinerarios/confirmar-configuracion',route=>route.fulfill({json:route.request().postDataJSON()}))
@@ -147,7 +161,13 @@ for (const nuevo of [false, true]) test(`configuración ${nuevo ? 'nueva' : 'exi
   await page.route('**/api/viajes/desde-generacion/*',saveRoute)
   await page.route(`**/api/viajes/${id}/desde-generacion/*`,saveRoute)
   await page.route('**/api/destinos?*',route=>route.fulfill({json:[config.destino]}))
-  await open(page,nuevo ? 'crear-nuevo' : 'crear')
+  if(nuevo==='app') {
+    await page.route('**/api/auth/sesion',r=>r.fulfill({json:{id,nombre:'Prueba',correo:'prueba@example.test'}}))
+    await page.goto('/')
+    const menu=page.getByRole('button',{name:'Abrir menú',exact:true})
+    if(await menu.isVisible()) await menu.click()
+    await page.getByRole('navigation',{name:'Navegación principal'}).getByRole('button',{name:'Crear viaje',exact:true}).click()
+  } else await open(page,nuevo ? 'crear-nuevo' : 'crear')
   if(nuevo) {
     await page.getByRole('combobox').fill('Valencia')
     await page.getByRole('option').first().click()
@@ -160,6 +180,10 @@ for (const nuevo of [false, true]) test(`configuración ${nuevo ? 'nueva' : 'exi
   if(nuevo) await page.getByRole('checkbox',{name:'Arte',exact:true}).check()
   await page.getByRole('button',{name:'Continuar',exact:true}).click()
   await expect(page.getByRole('heading',{name:'Tu selección (0/30)'})).toBeVisible()
+  await page.getByLabel('Preferencia para Visita 1').selectOption('PREFERIDO')
+  await expect(page.getByText('Aviso temporal de selección',{exact:true})).toBeVisible()
+  await page.getByRole('button',{name:'Retirar selección',exact:true}).click()
+  await expect(page.getByText('Aviso temporal de selección',{exact:true})).toHaveCount(0)
   await page.getByRole('button',{name:'Continuar →',exact:true}).click()
   await page.getByRole('button',{name:'Confirmar configuración',exact:true}).click()
   await page.getByRole('button',{name:'Generar itinerario',exact:true}).click()
@@ -185,6 +209,14 @@ for (const nuevo of [false, true]) test(`configuración ${nuevo ? 'nueva' : 'exi
   const savedTitle=await title.inputValue()
   await title.fill('Título pendiente')
   await expect(status).toContainText('Cambios sin guardar.')
+  if(nuevo==='app') {
+    const menu=page.getByRole('button',{name:'Abrir menú',exact:true})
+    if(await menu.isVisible()) await menu.click()
+    await page.getByRole('navigation',{name:'Navegación principal'}).getByRole('button',{name:'Mis viajes',exact:true}).click()
+    await expect(page.getByRole('dialog')).toBeVisible()
+    await page.getByRole('button',{name:'Cancelar',exact:true}).click()
+    await expect(title).toHaveValue('Título pendiente')
+  }
   await title.fill(savedTitle)
   await expect(status).toHaveText('Ruta guardada en Mis viajes.')
   await expect(page.getByRole('button',{name:'Guardado',exact:true})).toBeDisabled()
@@ -236,4 +268,107 @@ test('mapas: destino, lugares y ruta respetan el proveedor configurado', async (
     await expect(page.locator('.leaflet-control-attribution').first()).toContainText('Teselas de prueba')
   }
   expect(externalTiles).toEqual([])
+})
+
+
+test('mapa y carrusel: muestra la tarjeta seleccionada y respeta los extremos', async ({page}) => {
+  await open(page,'ruta')
+  await expect(page.getByRole('button',{name:'Actividades anteriores',exact:true})).toBeDisabled()
+  await expect(page.getByText('Actividad 1 de 3',{exact:true})).toBeVisible()
+  const mapButton=page.getByRole('button',{name:'Mapa',exact:true})
+  if(await mapButton.isVisible()) await mapButton.click()
+  await page.getByRole('button',{name:'Mostrar visita 3. Visita 3',exact:true}).click()
+  await page.getByRole('button',{name:'Ver tarjeta',exact:true}).click()
+  await expect(page.getByText('Actividad 3 de 3',{exact:true})).toBeVisible()
+  const button=page.getByRole('button',{name:/^Visita 3: Visita 3/})
+  await expect(button).toBeFocused()
+  await expect.poll(()=>button.evaluate(e=>{
+    const card=e.closest('li').getBoundingClientRect(),list=e.closest('ol').getBoundingClientRect()
+    return card.left>=list.left-1 && card.right<=list.right+1
+  })).toBe(true)
+  await expect(page.getByRole('button',{name:'Actividades siguientes',exact:true})).toBeDisabled()
+  await page.getByRole('button',{name:'Actividades anteriores',exact:true}).click()
+  await expect(page.getByText('Actividad 2 de 3',{exact:true})).toBeVisible()
+})
+
+test('título generado: protege los cambios y libera la protección al guardarlos', async ({page}) => {
+  await open(page,'ruta')
+  await page.evaluate(()=>{
+    window.pendingChanges=[]
+    window.addEventListener('rute-edicion-pendiente',e=>window.pendingChanges.push(e.detail))
+  })
+  await page.getByLabel('Título del viaje',{exact:true}).fill('Cambio pendiente')
+  await expect.poll(()=>page.evaluate(()=>window.pendingChanges.at(-1))).toBe(true)
+  expect(await page.evaluate(()=>{const e=new Event('beforeunload',{cancelable:true});window.dispatchEvent(e);return e.defaultPrevented})).toBe(true)
+  await page.route('**/api/viajes/desde-generacion/*',r=>r.fulfill({json:{id,revision:1}}))
+  await page.getByRole('button',{name:'Guardar viaje',exact:true}).click()
+  await expect(page.getByRole('button',{name:'Guardado',exact:true})).toBeDisabled()
+  await expect.poll(()=>page.evaluate(()=>window.pendingChanges.at(-1))).toBe(false)
+  expect(await page.evaluate(()=>{const e=new Event('beforeunload',{cancelable:true});window.dispatchEvent(e);return e.defaultPrevented})).toBe(false)
+})
+
+test('verificación y pie: sin desbordamiento en el cambio de tamaño y texto legible', async ({page}) => {
+  await page.setViewportSize({width:761,height:900})
+  await page.goto('/?test=verification#verificar-correo=prueba')
+  await expect(page.locator('.verificacion-pajaro')).toBeVisible()
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(0)
+  const ratio=await page.locator('.rute-pie').evaluate(e=>{
+    const rgb=s=>s.match(/[\d.]+/g).slice(0,3).map(Number)
+    const lum=c=>rgb(c).map(n=>n/255).map(n=>n<=.04045?n/12.92:((n+.055)/1.055)**2.4).reduce((a,n,i)=>a+n*[.2126,.7152,.0722][i],0)
+    const s=getComputedStyle(e),a=lum(s.color),b=lum(s.backgroundColor)
+    return (Math.max(a,b)+.05)/(Math.min(a,b)+.05)
+  })
+  expect(ratio).toBeGreaterThanOrEqual(4.5)
+})
+
+
+test('planes: reintenta la consulta y recupera una respuesta de cambio perdida', async ({page}) => {
+  const free={plan:'FREE',generacionesMes:20,generacionesHora:3,cuotaBytes:104857600}
+  const premium={plan:'PREMIUM',generacionesMes:100,generacionesHora:10,cuotaBytes:1073741824}
+  let offerCalls=0, current=free
+  await page.route('**/api/planes/oferta',r=>r.fulfill(++offerCalls===1 ? {status:503,json:{mensaje:'Consulta temporalmente no disponible'}} : {json:[free,premium]}))
+  await page.route('**/api/planes/actual',r=>r.fulfill({json:{...current,demoHabilitada:true}}))
+  await page.route('**/api/planes/demo/cambiar',r=>{current=premium;return r.abort('failed')})
+  await open(page,'planes')
+  await expect(page.getByRole('alert')).toContainText('Consulta temporalmente no disponible')
+  await page.getByRole('button',{name:'Reintentar consulta',exact:true}).click()
+  await page.getByRole('button',{name:'Probar Premium en demo',exact:true}).click()
+  await expect(page.getByText('Plan Premium activado en modo demostración.',{exact:true})).toBeVisible()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+})
+
+test('verificación: conserva la contraseña al fallar y permite reintentar', async ({page}) => {
+  let writes=0
+  await page.route('**/api/auth/verificar',r=>r.fulfill(++writes===1 ? {status:400,json:{mensaje:'Revisa la contraseña.'}} : {json:{mensaje:'Correo verificado.'}}))
+  await open(page,'verificar')
+  await page.getByLabel('Contraseña elegida al registrarte',{exact:true}).fill('Prueba123!')
+  await page.getByRole('button',{name:'Verificar mi correo',exact:true}).click()
+  await expect(page.getByRole('alert')).toContainText('Revisa la contraseña.')
+  await expect(page.getByLabel('Contraseña elegida al registrarte',{exact:true})).toHaveValue('Prueba123!')
+  await page.getByRole('button',{name:'Verificar mi correo',exact:true}).click()
+  await expect(page.getByRole('heading',{name:/Correo verificado/})).toBeVisible()
+})
+
+test('guardar título: renueva CSRF una vez sin perder la edición', async ({page}) => {
+  let tokens=0,writes=0,title=summary.titulo
+  await page.route('**/api/auth/csrf',r=>r.fulfill({json:{token:`csrf-${++tokens}`,cabecera:'X-CSRF-TOKEN'}}))
+  await page.route('**/api/viajes',r=>r.fulfill({json:[summary]}))
+  await page.route(`**/api/viajes/${id}`,r=>{
+    if(r.request().method()==='PUT') {
+      writes++
+      if(writes===1) return r.fulfill({status:403,json:{codigo:'CSRF_INVALIDO',mensaje:'Renueva la protección'}})
+      expect(r.request().headers()['x-csrf-token']).toBe('csrf-2')
+      title=r.request().postDataJSON().titulo
+      return r.fulfill({json:{id,revision:2}})
+    }
+    return r.fulfill({json:{...trip,resumen:{...summary,titulo:title}}})
+  })
+  await open(page,'viajes')
+  await page.getByRole('button',{name:'Abrir itinerario: Valencia de prueba'}).click()
+  await page.getByText('Cambiar título del viaje',{exact:true}).click()
+  await page.getByLabel('Título del viaje',{exact:true}).fill('Título recuperado')
+  await page.getByRole('button',{name:'Guardar título',exact:true}).click()
+  await expect(page.getByRole('heading',{name:'Título recuperado',exact:true})).toBeVisible()
+  expect(tokens).toBe(2)
+  expect(writes).toBe(2)
 })

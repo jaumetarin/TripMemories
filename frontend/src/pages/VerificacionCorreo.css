@@ -25,5 +25,5 @@
 .verificacion-enlaces:empty { display: none; }
 .verificacion-enlaces button { min-height: 44px; padding: 8px 0; border: 0; background: transparent; color: var(--rute-ink); text-align: left; text-decoration: underline; text-underline-offset: 4px; font-size: 13px; }
 .verificacion-enlaces button:disabled { opacity: .6; cursor: not-allowed; }
-.verificacion-pajaro { position: absolute; bottom: -55px; right: -25px; width: 60px; height: auto; transform: rotate(-45deg); pointer-events: none; }
+.verificacion-pajaro { position: absolute; bottom: -55px; right: 10px; width: 60px; height: auto; transform: rotate(-45deg); pointer-events: none; }
 @media(max-width:760px) { .verificacion { margin-top: 5px; margin-bottom: 60px; } .verificacion-panel { padding: 25px 22px; } .verificacion-pajaro { right: 10px; bottom: -40px; width: 45px; } }

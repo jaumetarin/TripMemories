@@ -43,3 +43,5 @@
  .resultado-itinerario .ruta-compacta .itinerario-distribucion { grid-template-columns: 1fr; }
  .resultado-itinerario .ruta-compacta .resultado-portada-sin-foto { grid-template-columns: 1fr; }
 }
+
+.ruta-carrusel-controles button:disabled { opacity: .4; cursor: default; }

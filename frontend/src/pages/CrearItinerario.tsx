@@ -294,7 +294,7 @@ export function CrearItinerario({ onVolver, onVerViajes, viajeInicial }: CrearIt
 
   const actualizarSeleccion = useCallback((actuales: SeleccionLugar[], avisos: string[]) => {
     setSelecciones(anteriores => JSON.stringify(anteriores) === JSON.stringify(actuales) ? anteriores : actuales)
-    if (avisos.length) setAvisosSeleccion(avisos)
+    setAvisosSeleccion(actual => JSON.stringify(actual) === JSON.stringify(avisos) ? actual : avisos)
     setConfiguracionConfirmada(null)
     setItinerario(null)
     setGeneracionId(null)

@@ -1,4 +1,4 @@
-.rute-pie { display: grid; grid-template-columns: 1fr 1fr; gap: 7%; min-height: 340px; padding: 46px 3% 26px 6%; background: var(--rute-orange); color: white; }
+.rute-pie { display: grid; grid-template-columns: 1fr 1fr; gap: 7%; min-height: 340px; padding: 46px 3% 26px 6%; background: var(--rute-orange); color: #171717; }
 .rute-pie-logo { display: block; width: 80%; max-width: 430px; height: auto; align-self: end; margin-bottom: 8px; }
 .rute-pie-contenido { display: flex; flex-direction: column; justify-content: space-between; gap: 38px; min-width: 0; }
 .rute-pie-enlaces { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }

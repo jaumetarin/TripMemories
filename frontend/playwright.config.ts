@@ -4,6 +4,7 @@ export default defineConfig({
   fullyParallel: true,
   use: { baseURL: 'http://127.0.0.1:4174', trace: 'retain-on-failure' },
   projects: [
+    { name: 'firefox', use: { ...devices['Desktop Firefox'] } },
     { name: 'desktop', use: { ...devices['Desktop Chrome'], channel: process.platform === 'win32' ? 'msedge' : undefined } },
     { name: 'mobile', use: { ...devices['Desktop Chrome'], channel: process.platform === 'win32' ? 'msedge' : undefined, viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } },
   ],

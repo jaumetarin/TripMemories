@@ -8,7 +8,8 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "test:browser": "playwright test"
+    "test:browser": "playwright test",
+    "test:integration": "playwright test -c playwright.integration.config.ts"
   },
   "dependencies": {
     "leaflet": "^1.9.4",

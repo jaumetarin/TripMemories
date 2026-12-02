@@ -1,11 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { MiPerfil } from './pages/MiPerfil'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { Home } from './pages/Home'
-import { Planes } from './pages/Planes'
-import { CrearItinerario } from './pages/CrearItinerario'
-import { Cuenta } from './pages/Cuenta'
-import { MisViajes } from './pages/MisViajes'
-import { MisRecuerdos } from './pages/MisRecuerdos'
 import type { ViajeGuardado } from './viajes'
 import type { ModoCuenta } from './pages/Cuenta'
 import { cerrarSesion, obtenerSesion, olvidarCsrf } from './sesion'
@@ -15,6 +9,13 @@ import { Aviso } from './components/Aviso'
 import { useConfirmacion } from './components/useConfirmacion'
 import { Cabecera } from './components/Cabecera'
 import { PiePagina } from './components/PiePagina'
+
+const MiPerfil = lazy(() => import('./pages/MiPerfil').then(modulo => ({ default: modulo.MiPerfil })))
+const Planes = lazy(() => import('./pages/Planes').then(modulo => ({ default: modulo.Planes })))
+const CrearItinerario = lazy(() => import('./pages/CrearItinerario').then(modulo => ({ default: modulo.CrearItinerario })))
+const Cuenta = lazy(() => import('./pages/Cuenta').then(modulo => ({ default: modulo.Cuenta })))
+const MisViajes = lazy(() => import('./pages/MisViajes').then(modulo => ({ default: modulo.MisViajes })))
+const MisRecuerdos = lazy(() => import('./pages/MisRecuerdos').then(modulo => ({ default: modulo.MisRecuerdos })))
 
 type Pantalla = 'inicio' | 'crear' | 'viajes' | 'recuerdos' | 'perfil' | 'cuenta' | 'planes'
 
@@ -158,6 +159,7 @@ function App() {
         onEntrar={() => { void navegar('cuenta', () => setModoCuenta('login')) }} onPerfil={() => navegar('perfil')} onSalir={() => void salir()} />
 
       <main className={`contenido${pantalla === 'inicio' ? ' contenido-inicio' : pantalla === 'cuenta' && (modoCuenta === 'registro' || modoCuenta === 'login') ? ' contenido-acceso' : ''}`} id="contenido" ref={contenido} tabIndex={-1}>
+        <Suspense fallback={<p role="status">Cargando pantalla…</p>}>
         {mensajeSesion && mensajeSesion !== AVISO_ACCESO && <Aviso tipo={mensajeSesion === 'Has cerrado sesión.' ? 'confirmacion' : mensajeSesion.startsWith('Tu sesión') ? 'informacion' : 'error'} onCerrar={() => setMensajeSesion('')}>{mensajeSesion}</Aviso>}
         {pantalla === 'cuenta' && (comprobandoSesion ? <p role="status">Comprobando tu sesión…</p>
           : <Cuenta key={modoCuenta + tokenVerificacion} modo={modoCuenta} token={tokenVerificacion} onCambiar={modo => {
@@ -192,7 +194,7 @@ function App() {
         }} />}
         {pantalla === 'recuerdos' && usuario && <MisRecuerdos key={usuario.id + ':' + (albumInicial?.usuarioId === usuario.id ? albumInicial.viajeId : 'todos')}
           viajeInicialId={albumInicial?.usuarioId === usuario.id ? albumInicial.viajeId : undefined} onVerViajes={() => navegar('viajes')} />}
-      </main>
+      </Suspense></main>
       <PiePagina onPlanes={() => navegar('planes')} />
     </>
   )
