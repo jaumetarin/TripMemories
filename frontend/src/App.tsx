@@ -9,6 +9,7 @@ import { Aviso } from './components/Aviso'
 import { useConfirmacion } from './components/useConfirmacion'
 import { Cabecera } from './components/Cabecera'
 import { PiePagina } from './components/PiePagina'
+import { PantallaProtegida } from './components/PantallaProtegida'
 
 const MiPerfil = lazy(() => import('./pages/MiPerfil').then(modulo => ({ default: modulo.MiPerfil })))
 const Planes = lazy(() => import('./pages/Planes').then(modulo => ({ default: modulo.Planes })))
@@ -98,6 +99,8 @@ function App() {
     const canal = new BroadcastChannel('rute-sesion')
     canal.onmessage = evento => { if (evento.data === 'cerrada') perderSesion() }
     window.addEventListener('sesion-requerida', perderSesion)
+    const alActualizarSesion = () => { void comprobarSesion() }
+    window.addEventListener('sesion-actualizada', alActualizarSesion)
     window.addEventListener('focus', alVolver)
     window.addEventListener('hashchange', alAbrirEnlace)
     document.addEventListener('visibilitychange', alVolver)
@@ -105,6 +108,7 @@ function App() {
       vigente = false
       canal.close()
       window.removeEventListener('sesion-requerida', perderSesion)
+      window.removeEventListener('sesion-actualizada', alActualizarSesion)
       window.removeEventListener('focus', alVolver)
       window.removeEventListener('hashchange', alAbrirEnlace)
       document.removeEventListener('visibilitychange', alVolver)
@@ -159,6 +163,7 @@ function App() {
         onEntrar={() => { void navegar('cuenta', () => setModoCuenta('login')) }} onPerfil={() => navegar('perfil')} onSalir={() => void salir()} />
 
       <main className={`contenido${pantalla === 'inicio' ? ' contenido-inicio' : pantalla === 'cuenta' && (modoCuenta === 'registro' || modoCuenta === 'login') ? ' contenido-acceso' : ''}`} id="contenido" ref={contenido} tabIndex={-1}>
+        <PantallaProtegida key={pantalla} onInicio={() => { void navegar('inicio') }}>
         <Suspense fallback={<p role="status">Cargando pantalla…</p>}>
         {mensajeSesion && mensajeSesion !== AVISO_ACCESO && <Aviso tipo={mensajeSesion === 'Has cerrado sesión.' ? 'confirmacion' : mensajeSesion.startsWith('Tu sesión') ? 'informacion' : 'error'} onCerrar={() => setMensajeSesion('')}>{mensajeSesion}</Aviso>}
         {pantalla === 'cuenta' && (comprobandoSesion ? <p role="status">Comprobando tu sesión…</p>
@@ -194,7 +199,7 @@ function App() {
         }} />}
         {pantalla === 'recuerdos' && usuario && <MisRecuerdos key={usuario.id + ':' + (albumInicial?.usuarioId === usuario.id ? albumInicial.viajeId : 'todos')}
           viajeInicialId={albumInicial?.usuarioId === usuario.id ? albumInicial.viajeId : undefined} onVerViajes={() => navegar('viajes')} />}
-      </Suspense></main>
+      </Suspense></PantallaProtegida></main>
       <PiePagina onPlanes={() => navegar('planes')} />
     </>
   )

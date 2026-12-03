@@ -7,3 +7,5 @@
 El flujo de configuración y generación completo se cubre en la batería simulada; la integración real no acredita la disponibilidad ni las respuestas de los proveedores externos. La integración se ejecuta también en CI y los archivos de `src/test` del backend no se incluyen en la aplicación publicada.
 
 `npm run build` verifica TypeScript y genera los fragmentos de producción; `npm run lint` comprueba el código. Las fotos y las TTF originales se conservan; `python scripts-compress-fonts.py` regenera las copias WOFF2 (requiere fonttools y brotli).
+
+`npm run test:production` sirve el paquete ya compilado en 4176 y verifica fotos, fuentes, marca y pantallas en Chromium y Firefox. El build publica WebP/WOFF2 y conserva las fuentes y fotografías originales en public, sin copiarlas a dist cuando tienen una versión optimizada.

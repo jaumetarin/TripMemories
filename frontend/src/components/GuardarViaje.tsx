@@ -4,8 +4,9 @@ import { actualizarViaje, guardarViaje } from '../viajes'
 import type { DestinoGuardado } from '../viajes'
 import '../pages/MisViajes.css'
 
-type Props = { generacionId: string | null; tituloInicial: string; destino?: DestinoGuardado; onVerViajes: () => void; onGuardado: (viaje: DestinoGuardado) => void; onPendiente?: (pendiente: boolean) => void }
-export function GuardarViaje({ generacionId, tituloInicial, destino, onVerViajes, onGuardado, onPendiente }: Props) {
+export type EstadoSalidaResultado = { pendiente: boolean; guardando: boolean }
+type Props = { generacionId: string | null; tituloInicial: string; destino?: DestinoGuardado; onVerViajes: () => void; onGuardado: (viaje: DestinoGuardado) => void; onPendiente?: (pendiente: boolean) => void; onEstadoSalida?: (estado: EstadoSalidaResultado) => void }
+export function GuardarViaje({ generacionId, tituloInicial, destino, onVerViajes, onGuardado, onPendiente, onEstadoSalida }: Props) {
   const [titulo, setTitulo] = useState(tituloInicial)
   const [guardado, setGuardado] = useState<DestinoGuardado | null>(destino ?? null)
   const [confirmado, setConfirmado] = useState(false)
@@ -18,6 +19,10 @@ export function GuardarViaje({ generacionId, tituloInicial, destino, onVerViajes
   const sinCambios = confirmado && titulo.trim() === guardado?.titulo
   useEffect(() => { onPendiente?.(!sinCambios) }, [sinCambios, onPendiente])
   const protegerSalida = guardando || titulo.trim() !== (confirmado ? guardado?.titulo : tituloInicial.trim())
+  useEffect(() => {
+    onEstadoSalida?.({ pendiente: protegerSalida, guardando })
+    return () => onEstadoSalida?.({ pendiente: false, guardando: false })
+  }, [protegerSalida, guardando, onEstadoSalida])
   useEffect(() => {
     window.dispatchEvent(new CustomEvent('rute-edicion-pendiente', { detail: protegerSalida }))
     const proteger = (evento: BeforeUnloadEvent) => { if (protegerSalida) { evento.preventDefault(); evento.returnValue = '' } }

@@ -18,6 +18,8 @@ export function InicioSesion({ onCambiar, onEntrar }: Props) {
   const [campos, setCampos] = useState<Record<string, string>>({})
   const errores = useRef<HTMLDivElement>(null)
   const enviando = useRef(false)
+  const vigente = useRef(true)
+  useEffect(() => { vigente.current = true; return () => { vigente.current = false } }, [])
   useEffect(() => { if (error) errores.current?.focus() }, [error])
 
   async function enviar(evento: SubmitEvent<HTMLFormElement>) {
@@ -33,12 +35,18 @@ export function InicioSesion({ onCambiar, onEntrar }: Props) {
     enviando.current = true; setOcupado(true)
     try {
       const usuario = await iniciarSesion(correo, contrasena)
+      if (!vigente.current) {
+        // Actualizar la cuenta sin cambiar la pantalla elegida después de salir.
+        window.dispatchEvent(new Event('sesion-actualizada'))
+        return
+      }
       setContrasena(''); setMostrar(false)
       onEntrar(usuario)
     } catch (fallo) {
+      if (!vigente.current) return
       if (fallo instanceof ErrorCuenta) { setError(fallo.message); setCampos(fallo.campos) }
       else setError(fallo instanceof Error && fallo.name === 'Error' ? fallo.message : 'No hemos podido conectar con el servidor. Vuelve a intentarlo.')
-    } finally { enviando.current = false; setOcupado(false) }
+    } finally { enviando.current = false; if (vigente.current) setOcupado(false) }
   }
 
   return <section className="inicio-sesion" aria-labelledby="acceso-titulo">

@@ -12,6 +12,8 @@ import { ElegirLugares } from './ElegirLugares'
 import type { CampoPlan } from './RevisarPlan'
 import './ResultadoItinerario.css'
 import { GuardarViaje } from '../components/GuardarViaje'
+import type { EstadoSalidaResultado } from '../components/GuardarViaje'
+import { useConfirmacion } from '../components/useConfirmacion'
 import type { DestinoGuardado, ViajeGuardado } from '../viajes'
 import './CrearItinerario.css'
 import { DestinoFechas } from './DestinoFechas'
@@ -51,6 +53,9 @@ const selectoresEdicion: Record<CampoPlan, string> = {
 }
 
 export function CrearItinerario({ onVolver, onVerViajes, viajeInicial }: CrearItinerarioProps) {
+  const confirmacion = useConfirmacion()
+  const contenedor = useRef<HTMLElement>(null)
+  const [estadoSalidaResultado, setEstadoSalidaResultado] = useState<EstadoSalidaResultado>({ pendiente: false, guardando: false })
   const inicial = viajeInicial?.configuracion
   const [destinoGuardado, setDestinoGuardado] = useState<DestinoGuardado | undefined>(viajeInicial
     ? { id: viajeInicial.resumen.id, revision: viajeInicial.resumen.revision, titulo: viajeInicial.resumen.titulo } : undefined)
@@ -169,8 +174,18 @@ export function CrearItinerario({ onVolver, onVerViajes, viajeInicial }: CrearIt
 
   useEffect(() => {
     if (campoEdicion.current && paso !== 'resumen') {
-      document.querySelector<HTMLElement>(selectoresEdicion[campoEdicion.current])?.focus()
+      const selector = selectoresEdicion[campoEdicion.current]
       campoEdicion.current = null
+      const enfocar = () => {
+        const campo = contenedor.current?.querySelector<HTMLElement>(selector)
+        campo?.focus()
+        return !!campo
+      }
+      if (enfocar()) return
+      titulo.current?.focus()
+      const observador = new MutationObserver(() => { if (enfocar()) observador.disconnect() })
+      if (contenedor.current) observador.observe(contenedor.current, { childList: true, subtree: true })
+      return () => observador.disconnect()
     } else if (paso === 'alojamiento' || paso === 'destino' || paso === 'resumen' || paso === 'preferencias' || paso === 'lugares' || paso === 'resultado') {
       titulo.current?.focus()
     }
@@ -262,8 +277,13 @@ export function CrearItinerario({ onVolver, onVerViajes, viajeInicial }: CrearIt
     setReintentoCatalogo(valor => valor + 1)
   }
 
-  function editarApartado(campo: CampoPlan) {
-    if (peticionConfirmacion.current || peticionGeneracion.current) return
+  async function editarApartado(campo: CampoPlan) {
+    if (peticionConfirmacion.current || peticionGeneracion.current || estadoSalidaResultado.guardando) return
+    if (estadoSalidaResultado.pendiente && !await confirmacion.pedir({
+      titulo: '¿Descartar el título pendiente?',
+      mensaje: 'Editar la configuración descartará el resultado actual y su título pendiente. El viaje guardado se conservará.',
+      accion: 'Descartar título y editar', destructiva: true,
+    })) return
     setConfiguracionConfirmada(null)
     setItinerario(null)
     setGeneracionId(null)
@@ -409,7 +429,8 @@ export function CrearItinerario({ onVolver, onVerViajes, viajeInicial }: CrearIt
     .map(bloque => bloque.candidato!.lugar.id)) ?? [])
 
   return (
-    <section className={`crear-viaje${(paso === 'destino' || paso === 'alojamiento' || paso === 'preferencias' || paso === 'lugares' || paso === 'resumen') ? ' crear-viaje-configuracion' : ''}${paso === 'preferencias' ? ' crear-viaje-preferencias' : paso === 'lugares' ? ' crear-viaje-lugares' : paso === 'resumen' ? ' crear-viaje-revision' : paso === 'resultado' ? ' crear-viaje-resultado' : ''}`} aria-labelledby="crear-titulo">
+    <section ref={contenedor} className={`crear-viaje${(paso === 'destino' || paso === 'alojamiento' || paso === 'preferencias' || paso === 'lugares' || paso === 'resumen') ? ' crear-viaje-configuracion' : ''}${paso === 'preferencias' ? ' crear-viaje-preferencias' : paso === 'lugares' ? ' crear-viaje-lugares' : paso === 'resumen' ? ' crear-viaje-revision' : paso === 'resultado' ? ' crear-viaje-resultado' : ''}`} aria-labelledby="crear-titulo">
+      {confirmacion.dialogo}
       <button className="boton-volver" type="button" onClick={onVolver} disabled={confirmando || generando}>← {viajeInicial ? 'Volver a Mis viajes' : 'Volver al inicio'}</button>
       {viajeInicial && <p className="resultado-nota">Estás preparando cambios para «{viajeInicial.resumen.titulo}». El viaje guardado no cambiará hasta que pulses Guardar cambios en el resultado.</p>}
       <nav className="acompanamiento" aria-label="Etapas del itinerario" hidden={generando || paso === 'resultado'}>
@@ -464,7 +485,7 @@ export function CrearItinerario({ onVolver, onVerViajes, viajeInicial }: CrearIt
       )}
       {itinerario && configuracionConfirmada && (
         <div className="resultado-itinerario" hidden={paso !== 'resultado'}>
-          <button className="boton-volver" type="button" onClick={mostrarResumen}>← Volver al resumen</button>
+          <button className="boton-volver" type="button" disabled={estadoSalidaResultado.guardando} onClick={mostrarResumen}>← Volver al resumen</button>
           {resultadoReutilizado && <p className="resultado-nota" role="status">Itinerario recuperado sin consumir una generación.</p>}
           <p className="resultado-estado-guardado" role="status">{resultadoGuardado && !guardadoPendiente
             ? 'Ruta guardada en Mis viajes.'
@@ -473,7 +494,7 @@ export function CrearItinerario({ onVolver, onVerViajes, viajeInicial }: CrearIt
           <details className="resultado-guardar"><summary>{destinoGuardado ? 'Guardar cambios del viaje' : 'Guardar ruta'}</summary>
           <GuardarViaje key={generacionId ?? 'sin-identificador'} generacionId={generacionId}
             tituloInicial={destinoGuardado?.titulo ?? `Viaje a ${configuracionConfirmada.destino.nombre}`}
-            destino={destinoGuardado} onPendiente={setGuardadoPendiente} onGuardado={guardado => { setDestinoGuardado(guardado); setResultadoGuardado(guardado) }}
+            destino={destinoGuardado} onEstadoSalida={setEstadoSalidaResultado} onPendiente={setGuardadoPendiente} onGuardado={guardado => { setDestinoGuardado(guardado); setResultadoGuardado(guardado) }}
             onVerViajes={onVerViajes} />
           </details>
           <nav className="resultado-vistas" aria-label="Vistas del resultado">

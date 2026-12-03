@@ -18,6 +18,7 @@ test('backend real: login, sesión persistente, viajes, álbumes y cierre de ses
   await expect(page.getByRole('heading',{name:'Mis viajes',exact:true})).toBeVisible()
   expect((await page.request.get('/api/viajes')).ok()).toBe(true)
   await page.getByRole('button',{name:'Mis recuerdos',exact:true}).first().click()
+  await expect(page.getByRole('heading',{name:'Mis recuerdos',exact:true})).toBeFocused()
   expect((await page.request.get('/api/albumes')).ok()).toBe(true)
   const forbidden=await page.request.post('/api/auth/logout')
   expect(forbidden.status()).toBe(403)

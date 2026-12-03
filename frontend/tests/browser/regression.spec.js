@@ -154,8 +154,11 @@ for (const nuevo of [false, true, 'app']) test(`configuración ${nuevo==='app' ?
     return route.fulfill(generated===1 ? {status:503,json:{mensaje:'Generación de prueba no disponible.'}} : {json:itinerary,headers:{'X-Itinerario-Id':'generacion-prueba'}})
   })
   let saves=0
-  const saveRoute=route=>{
+  let liberarGuardado
+  const esperaGuardado=new Promise(resolve=>{liberarGuardado=resolve})
+  const saveRoute=async route=>{
     saves++
+    if(saves===4) await esperaGuardado
     return route.fulfill(saves===1 || saves===3 ? {status:503,json:{mensaje:'No se ha podido guardar la prueba.'}} : {json:{id,revision:saves}})
   }
   await page.route('**/api/viajes/desde-generacion/*',saveRoute)
@@ -228,8 +231,22 @@ for (const nuevo of [false, true, 'app']) test(`configuración ${nuevo==='app' ?
   await expect(page.getByRole('alert')).toContainText('No se ha podido guardar la prueba.')
   await expect(status).toContainText('Cambios sin guardar.')
   await page.getByRole('button',{name:'Guardar cambios',exact:true}).click()
+  await expect(page.getByRole('button',{name:'← Volver al resumen',exact:true})).toBeDisabled()
+  liberarGuardado()
   await expect(status).toHaveText('Ruta guardada en Mis viajes.')
   expect(saves).toBe(4)
+  await title.fill('Título pendiente de revisión')
+  await page.getByRole('button',{name:'← Volver al resumen',exact:true}).click()
+  await page.getByRole('button',{name:'Editar destino',exact:true}).click()
+  await expect(page.getByRole('dialog',{name:'¿Descartar el título pendiente?'})).toBeVisible()
+  await page.getByRole('dialog').getByRole('button',{name:'Cancelar',exact:true}).click()
+  await page.getByRole('button',{name:'Ver itinerario',exact:true}).click()
+  await expect(title).toHaveValue('Título pendiente de revisión')
+  await page.getByRole('button',{name:'← Volver al resumen',exact:true}).click()
+  await page.getByRole('button',{name:'Editar lugares y prioridades',exact:true}).click()
+  await page.getByRole('dialog').getByRole('button',{name:'Descartar título y editar',exact:true}).click()
+  await expect(page.getByLabel('Buscar lugares en Valencia',{exact:true})).toBeFocused()
+  await expect(title).toHaveCount(0)
 })
 
 
@@ -371,4 +388,49 @@ test('guardar título: renueva CSRF una vez sin perder la edición', async ({pag
   await expect(page.getByRole('heading',{name:'Título recuperado',exact:true})).toBeVisible()
   expect(tokens).toBe(2)
   expect(writes).toBe(2)
+})
+
+
+test('pantalla diferida: conserva la navegación si falla el módulo y permite recuperarse',async({page})=>{
+  await page.route('**/api/auth/sesion',r=>r.fulfill({status:401,json:{}}))
+  const free={plan:'FREE',generacionesMes:20,generacionesHora:3,cuotaBytes:104857600}
+  await page.route('**/api/planes/oferta',r=>r.fulfill({json:[free,{...free,plan:'PREMIUM'}]}))
+  let fallar=true
+  await page.route('**/src/pages/Planes.tsx*',r=>fallar?r.abort('failed'):r.continue())
+  await page.goto('/')
+  await page.locator('.rute-pie').getByRole('button',{name:'Planes',exact:true}).click()
+  await expect(page.getByRole('heading',{name:'No hemos podido abrir esta pantalla.',exact:true})).toBeFocused()
+  await expect(page.getByRole('button',{name:'Rute, inicio',exact:true})).toBeVisible()
+  await page.getByRole('button',{name:'Volver al inicio',exact:true}).click()
+  await expect(page.locator('.inicio-foto-principal')).toBeVisible()
+  await page.locator('.rute-pie').getByRole('button',{name:'Planes',exact:true}).click()
+  await expect(page.getByRole('heading',{name:'No hemos podido abrir esta pantalla.',exact:true})).toBeVisible()
+  fallar=false
+  await page.getByRole('button',{name:'Recargar Rute',exact:true}).click()
+  await expect(page.locator('.inicio-foto-principal')).toBeVisible()
+  await page.locator('.rute-pie').getByRole('button',{name:'Planes',exact:true}).click()
+  await expect(page.getByRole('heading',{name:'Un espacio para cada viaje.',exact:true})).toBeVisible()
+})
+
+test('login tardío: actualiza la sesión sin cambiar la pantalla elegida',async({page})=>{
+  const user={id,nombre:'Prueba',correo:'prueba@example.test'}
+  let autenticado=false,liberar
+  const espera=new Promise(resolve=>{liberar=resolve})
+  await page.route('**/api/auth/sesion',r=>r.fulfill(autenticado?{json:user}:{status:401,json:{}}))
+  await page.route('**/api/auth/login',async r=>{await espera;autenticado=true;return r.fulfill({json:user})})
+  await page.goto('/')
+  const menu=page.getByRole('button',{name:'Abrir menú',exact:true})
+  if(await menu.isVisible())await menu.click()
+  await page.getByRole('button',{name:'Iniciar sesión',exact:true}).click()
+  await page.getByLabel('Correo electrónico',{exact:true}).fill(user.correo)
+  await page.getByLabel('Contraseña',{exact:true}).fill('Prueba123!')
+  const pending=page.waitForRequest('**/api/auth/login')
+  await page.getByRole('button',{name:'Entrar',exact:true}).click();await pending
+  await page.getByRole('button',{name:'Rute, inicio',exact:true}).click()
+  await expect(page.locator('.inicio-foto-principal')).toBeVisible()
+  liberar()
+  if(await menu.isVisible())await menu.click()
+  await expect(page.getByRole('button',{name:'Mi cuenta',exact:true})).toBeVisible()
+  await expect(page.locator('.inicio-foto-principal')).toBeVisible()
+  await expect(page.getByRole('heading',{name:'Mi perfil',exact:true})).toHaveCount(0)
 })

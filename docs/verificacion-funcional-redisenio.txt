@@ -62,3 +62,12 @@ Correcciones de los puntos 2 a 9 (2026-12-03)
 - Regresiones permanentes ampliadas a 16 escenarios en tres perfiles (Chromium escritorio/móvil y Firefox). Incluyen navegación real de la app con confirmación/cancelación del título, avisos que desaparecen, mapa/carrusel, extremos, contraste/desbordamiento, recuperación de planes tras respuesta perdida, correo y renovación CSRF. También se comprueba que inicio solicita WOFF2 y no descarga las pantallas secundarias.
 - Integración adicional sin interceptar las API: Spring real + PostgreSQL efímero en Chromium y Firefox. Login, cookies/sesión tras recargar, consultas privadas, rechazo de escritura sin CSRF y logout. Credenciales desechables y claves de proveedores vacías; no usa cuentas ni datos de desarrollo. Comprobaciones incorporadas al workflow de la PR.
 - La integración real no envía correo ni genera con proveedores externos: esos recorridos siguen cubiertos con respuestas controladas. No se afirma una prueba real de extremo a extremo de dichos proveedores. Instrucciones reproducibles en frontend/tests/README.md.
+
+Correcciones adicionales de la revisión (2026-12-03)
+- Las pantallas diferidas tienen un límite de errores que conserva la cabecera y permite volver al inicio o recargar si falla su descarga.
+- Editar desde el resumen solicita confirmación antes de descartar un título pendiente; cancelar conserva el resultado. Durante un guardado se bloquea la vuelta interna al resumen.
+- Un login completado después de abandonar el formulario actualiza la sesión sin cambiar la pantalla elegida. La edición de lugares espera a que aparezca el buscador antes de enfocarlo; el observador se desconecta al encontrarlo o salir del paso.
+- El despliegue excluye PNG y TTF que ya tienen copias optimizadas, conservando originales y licencias en el repositorio y en desarrollo. Paquete publicado: 17.450.790 bytes, frente a 89.394.852 anteriores (aproximadamente un 80,5 % menos).
+- La batería de navegador incorpora recuperación de módulos, login tardío, confirmación/cancelación interna, bloqueo durante guardado y foco tras cargar lugares. Se añaden dos comprobaciones del paquete publicado real.
+- La integración espera a que la navegación a Mis recuerdos haya terminado antes de abrir el menú, evitando que el enfoque inicial cierre un menú abierto prematuramente.
+- Por indicación del usuario, no se actualiza Vite ni se amplían los recorridos reales de edición de visitas y mutación de fotografías.
