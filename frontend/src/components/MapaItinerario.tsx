@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { divIcon, latLngBounds } from 'leaflet'
 import type { Marker as MarcadorLeaflet } from 'leaflet'
 import { MapContainer, Marker, Polyline, Popup, TileLayer, Tooltip, useMap } from 'react-leaflet'
+import { urlTeselasMapa, atribucionMapa } from '../configuracionMapa'
 import type { DiaItinerario } from '../api'
 import { useTrazados } from '../trazados'
 import type { OrigenTrazados } from '../trazados'
@@ -257,8 +258,8 @@ export default function MapaItinerario({
       scrollWheelZoom={false}
     >
       <TileLayer
-        url={import.meta.env.VITE_MAP_TILES_URL || 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'}
-        attribution={'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'}
+        url={urlTeselasMapa}
+        attribution={atribucionMapa}
         maxZoom={19}
         eventHandlers={{ tileerror: () => setErrorFondo(true) }}
       />

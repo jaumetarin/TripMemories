@@ -1,0 +1,32 @@
+.inicio-sesion { display: grid; grid-template-columns: 1fr 1fr; min-height: 710px; max-width: 1800px; margin-inline: auto; }
+.acceso-visual { position: relative; min-width: 0; overflow: hidden; background: var(--rute-blue); }
+.acceso-visual > img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; }
+.acceso-visual::after { content: ''; position: absolute; inset: 35% 0 0; background: linear-gradient(transparent,#10120d9c); }
+.acceso-visual > p { position: absolute; z-index: 1; bottom: 9%; left: 8%; right: 7%; color: var(--rute-cream); font-family: var(--rute-font-heading); font-size: clamp(30px,3vw,48px); line-height: 1.15; letter-spacing: -.035em; }
+.acceso-contenido { padding: 55px 11%; align-self: center; min-width: 0; }
+.acceso-antetitulo { font-size: 13px; color: var(--rute-muted); letter-spacing: .04em; }
+.acceso-contenido h1 { font-size: clamp(30px,2.7vw,42px); margin: 12px 0 14px; }
+.acceso-introduccion { margin-bottom: 30px; color: var(--rute-muted); font-size: 14px; line-height: 1.7; }
+.acceso-formulario fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.acceso-campo { margin-bottom: 22px; }
+.acceso-campo label { display: block; font-size: 14px; font-weight: 500; margin-bottom: 9px; }
+.acceso-campo input { font-size: 14px; min-height: 46px; }
+.acceso-clave { position: relative; }
+.acceso-clave input { padding-right: 88px; }
+.acceso-mostrar { position: absolute; top: 1px; right: 12px; min-height: 44px; padding: 8px; border: 0; background: transparent; color: var(--rute-ink); font-size: 12px; text-decoration: underline; text-underline-offset: 3px; border-radius: 20px; }
+.acceso-error-campo { margin-top: 7px; color: var(--rute-danger); font-size: 12px; line-height: 1.6; }
+.acceso-error { padding: 14px 16px; border: 1px solid var(--rute-danger); border-radius: 18px; background: var(--rute-danger-surface); color: var(--rute-danger); margin-bottom: 20px; font-size: 13px; line-height: 1.6; }
+.acceso-enviar { width: 100%; font-size: 15px; }
+.acceso-estado { min-height: 20px; margin-top: 12px; color: var(--rute-muted); font-size: 12px; line-height: 1.6; }
+.acceso-registro { margin-top: 15px; font-size: 14px; }
+.acceso-enlace { min-height: 44px; padding: 8px 0; border: 0; background: transparent; color: var(--rute-ink); text-decoration: underline; text-underline-offset: 4px; font-size: inherit; text-align: left; }
+.acceso-enlace:disabled { opacity: .6; cursor: not-allowed; }
+.acceso-reenviar { display: block; margin-top: 8px; font-size: 12px; }
+@media(max-width:1000px) { .acceso-contenido { padding: 40px 8%; } .acceso-visual > p { font-size: 32px; } }
+@media(max-width:760px) {
+  .inicio-sesion { grid-template-columns: 1fr; }
+  .acceso-visual { min-height: 250px; }
+  .acceso-visual > img { object-position: center 45%; }
+  .acceso-visual > p { bottom: 24px; left: 22px; font-size: 30px; }
+  .acceso-contenido { padding: 36px 22px 50px; width: 100%; max-width: 540px; margin: auto; }
+}

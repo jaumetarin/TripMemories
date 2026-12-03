@@ -4,8 +4,9 @@ import { actualizarViaje, guardarViaje } from '../viajes'
 import type { DestinoGuardado } from '../viajes'
 import '../pages/MisViajes.css'
 
-type Props = { generacionId: string | null; tituloInicial: string; destino?: DestinoGuardado; onVerViajes: () => void; onGuardado: (viaje: DestinoGuardado) => void }
-export function GuardarViaje({ generacionId, tituloInicial, destino, onVerViajes, onGuardado }: Props) {
+export type EstadoSalidaResultado = { pendiente: boolean; guardando: boolean }
+type Props = { generacionId: string | null; tituloInicial: string; destino?: DestinoGuardado; onVerViajes: () => void; onGuardado: (viaje: DestinoGuardado) => void; onPendiente?: (pendiente: boolean) => void; onEstadoSalida?: (estado: EstadoSalidaResultado) => void }
+export function GuardarViaje({ generacionId, tituloInicial, destino, onVerViajes, onGuardado, onPendiente, onEstadoSalida }: Props) {
   const [titulo, setTitulo] = useState(tituloInicial)
   const [guardado, setGuardado] = useState<DestinoGuardado | null>(destino ?? null)
   const [confirmado, setConfirmado] = useState(false)
@@ -16,6 +17,21 @@ export function GuardarViaje({ generacionId, tituloInicial, destino, onVerViajes
   useEffect(() => () => peticion.current?.abort(), [])
   useEffect(() => { if (error) aviso.current?.focus() }, [error])
   const sinCambios = confirmado && titulo.trim() === guardado?.titulo
+  useEffect(() => { onPendiente?.(!sinCambios) }, [sinCambios, onPendiente])
+  const protegerSalida = guardando || titulo.trim() !== (confirmado ? guardado?.titulo : tituloInicial.trim())
+  useEffect(() => {
+    onEstadoSalida?.({ pendiente: protegerSalida, guardando })
+    return () => onEstadoSalida?.({ pendiente: false, guardando: false })
+  }, [protegerSalida, guardando, onEstadoSalida])
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent('rute-edicion-pendiente', { detail: protegerSalida }))
+    const proteger = (evento: BeforeUnloadEvent) => { if (protegerSalida) { evento.preventDefault(); evento.returnValue = '' } }
+    window.addEventListener('beforeunload', proteger)
+    return () => {
+      window.removeEventListener('beforeunload', proteger)
+      window.dispatchEvent(new CustomEvent('rute-edicion-pendiente', { detail: false }))
+    }
+  }, [protegerSalida])
   async function enviar(evento: SubmitEvent<HTMLFormElement>) {
     evento.preventDefault()
     if (!generacionId || peticion.current || sinCambios) return
@@ -51,6 +67,6 @@ export function GuardarViaje({ generacionId, tituloInicial, destino, onVerViajes
     </form>
     {!generacionId && <p role="alert">Este resultado no tiene un identificador de guardado. Vuelve a generar una propuesta para guardarla.</p>}
     {error && <p className="viajes-error" role="alert" tabIndex={-1} ref={aviso}>{error}</p>}
-    <p role="status" aria-live="polite">{guardando ? 'Estamos guardando tu viaje. No vuelvas a enviarlo.' : sinCambios ? 'Guardado confirmado.' : 'Cambios pendientes de guardar.'}</p>
+    <p className="solo-lectores" role="status" aria-live="polite">{guardando ? 'Guardando el viaje…' : sinCambios ? 'Guardado confirmado.' : ''}</p>
   </section>
 }

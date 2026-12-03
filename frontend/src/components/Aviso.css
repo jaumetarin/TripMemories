@@ -1,0 +1,9 @@
+.rute-aviso { display: flex; align-items: flex-start; gap: 12px; padding: 14px 18px; margin: 18px 0; border: var(--rute-border); border-radius: 22px; background: var(--rute-blue); color: var(--rute-ink); font-size: .8rem; line-height: 1.65; outline: none; }
+.rute-aviso-confirmacion { background: var(--rute-cream); }
+.rute-aviso-error { background: var(--rute-danger-surface); color: var(--rute-danger); border-color: var(--rute-danger); }
+.rute-aviso-simbolo { display: grid; place-items: center; width: 21px; height: 21px; flex-shrink: 0; border: 1px solid currentColor; border-radius: 50%; font-size: .75rem; margin-top: 1px; }
+.rute-aviso-texto { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.rute-aviso-cerrar { display: grid; place-items: center; flex-shrink: 0; min-width: 32px; min-height: 32px; padding: 0; margin: -4px -6px -4px 0; border: 0; border-radius: 50%; background: transparent; color: inherit; font: inherit; font-size: 1.25rem; }
+.rute-aviso-cerrar:hover { background: #10120d0b; }
+.contenido-inicio > .rute-aviso, .contenido-acceso > .rute-aviso { max-width: 1120px; margin: 20px auto; }
+@media (max-width: 760px) { .contenido-inicio > .rute-aviso, .contenido-acceso > .rute-aviso { margin-inline: 22px; } .rute-aviso { padding: 12px 14px; } }

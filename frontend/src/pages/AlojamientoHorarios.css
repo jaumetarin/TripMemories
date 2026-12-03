@@ -1,0 +1,35 @@
+.alojamiento-datos { border: 0; min-width: 0; padding: 0; margin: 0; }
+.alojamiento-datos h2 { font-family: var(--rute-font-body); font-size: 1.2rem; font-weight: 400; margin-bottom: 20px; }
+.alojamiento-datos label { display: block; font-size: .9rem; margin-bottom: 12px; }
+.alojamiento-datos input:not([type="checkbox"]) { width: 100%; min-width: 0; min-height: 44px; padding: 10px 16px; border: var(--rute-border); border-radius: var(--rute-radius-pill); background: white; color: var(--rute-ink); font: inherit; font-size: .9rem; }
+.alojamiento-horas { display: grid; grid-template-columns: minmax(0, 1fr) 24px minmax(0, 1fr); align-items: start; gap: 18px; }
+.alojamiento-horas > div { min-width: 0; }
+.alojamiento-horas p { font-size: .75rem; color: var(--rute-muted); line-height: 1.6; margin: 10px 12px 0; }
+.alojamiento-flecha { display: flex; padding-top: 45px; }
+.alojamiento-flecha .icono { width: 24px; height: 24px; }
+.alojamiento-zona { font-size: .75rem; line-height: 1.6; color: var(--rute-muted); margin: 18px 0 34px; }
+.alojamiento-pantalla .campo-alojamiento { max-width: 440px; }
+.alojamiento-pantalla .campo-alojamiento label { font-size: 1.2rem; }
+.alojamiento-pantalla .campo-alojamiento label span { font-size: .8rem; color: var(--rute-muted); }
+.alojamiento-pantalla .alojamiento-entrada { position: relative; }
+.alojamiento-pantalla .alojamiento-entrada > .icono { position: absolute; top: 13px; left: 15px; width: 18px; height: 18px; color: var(--rute-muted); }
+.alojamiento-pantalla .alojamiento-entrada input { padding-left: 42px; padding-right: 44px; }
+.alojamiento-pantalla .destino-sugerencias li[aria-selected="true"] { background: var(--rute-blue); }
+.alojamiento-pantalla .ayuda-fechas { font-size: .75rem; line-height: 1.6; color: var(--rute-muted); margin: 9px 0 22px; }
+.alojamiento-datos .alojamiento-sin { display: flex; align-items: center; gap: 10px; margin: 18px 0 0; cursor: pointer; }
+.alojamiento-sin input { width: 18px; height: 18px; flex-shrink: 0; margin: 0; accent-color: var(--rute-orange); }
+.alojamiento-referencia { font-size: .75rem; color: var(--rute-muted); line-height: 1.6; margin: 12px 0 0 28px; }
+.alojamiento-datos input:disabled { background: var(--rute-disabled); color: var(--rute-muted); }
+.alojamiento-pantalla .destino-acciones { flex-wrap: wrap; }
+@media (max-width: 1000px) {
+  .alojamiento-horas { gap: 10px; grid-template-columns: minmax(0, 1fr) 18px minmax(0, 1fr); }
+  .alojamiento-horas p { margin-inline: 0; }
+  .alojamiento-pantalla .destino-acciones .boton { padding-inline: 14px; }
+}
+@media (max-width: 760px) {
+  .alojamiento-horas { gap: 10px; }
+  .alojamiento-datos label { font-size: .8rem; }
+  .alojamiento-datos input:not([type="checkbox"]) { padding-inline: 11px; }
+  .alojamiento-horas p { font-size: .7rem; }
+  .alojamiento-pantalla .alojamiento-entrada input { padding-left: 42px; padding-right: 44px; }
+}

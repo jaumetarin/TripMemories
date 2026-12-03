@@ -1,0 +1,73 @@
+VERIFICACIÓN FUNCIONAL DEL REDISEÑO DE RUTE
+Fecha: 2 de diciembre de 2026
+Referencia: main / 9595b78, sin cambios posteriores en origin/main al preparar el PR.
+
+COMPARACIÓN CON LA INTERFAZ ANTERIOR
+Se localizaron las llamadas a las operaciones importadas de api, sesion, viajes, edicion y recuerdos en la versión anterior y en la nueva, incluidas las pantallas extraídas. Las 48 operaciones distintas siguen llamadas desde la interfaz; no desaparece ninguna. Esta comprobación se complementó con revisión de los eventos, estados, bloqueos y propiedades transmitidas entre componentes.
+
+CAPACIDADES CONSERVADAS
+- Cuenta: registro, requisitos de contraseña, confirmación, verificación, reenvío, login, logout, CSRF, caducidad y sincronización de sesión entre pestañas.
+- Datos del viaje: búsqueda y selección de destino/alojamiento, entrada de fechas manual y calendario, horas locales, duración y validación del servidor. Destino/fechas y alojamiento/horas pasan a dos pantallas.
+- Preferencias: intereses, exclusiones por categoría y subcategoría, gasto, distancia, comida, descansos y margen. Se mantienen los códigos y valores del servidor.
+- Lugares: muestra, búsqueda local, ampliación explícita, carga de más resultados, catálogo completo, prioridades obligatorio/preferido/evitado, retirada, límites y revisión de compatibilidad. Lista y mapa siguen sincronizados.
+- Generación: confirmar configuración, volver a editar, consultar cuotas, resultados reutilizados, generación, obligatorios pendientes, respuestas parciales y errores recuperables.
+- Resultado: todos los tipos de bloque, días, horarios, traslados, comida y alternativas, coste, fuentes, detalle de visitas, advertencias, candidatos y mapa con trazados reales. El carrusel no elimina actividades; los detalles están plegados.
+- Persistencia: guardar desde generación, actualizar viaje por revisión, abrir viajes, recargar, cambiar título y editar configuración.
+- Editor: mover por posición o arrastrar, sustituir, eliminar, deshacer, recalcular rutas, recuperar borrador, conflictos y aceptación de avisos antes de guardar. Se conservan las protecciones de revisión y salida.
+- Eliminación: conservar recuerdos por defecto, eliminar fotos solo al elegirlo, reintentar operaciones pendientes y mantener cancelación.
+- Recuerdos: álbum vinculado al viaje, subir JPEG/PNG, límites y cuota, estados pendientes, miniaturas, original, anterior/siguiente, descarga validada por tamaño/tipo, borrar foto o álbum y mantener viaje.
+- Perfil: datos reales en consulta, como antes. La edición de nombre/correo no existía y no se simula.
+- Planes: oferta real Free/Premium, plan actual, cambio demo condicionado por el servidor, recuperación tras respuesta incierta y ausencia de cobros reales.
+
+VALIDACIÓN
+- Suite completa del servidor: 765 pruebas, 0 fallos, 0 errores, 0 omitidas.
+- Dos pruebas existentes dependían de que el 1 de diciembre de 2026 no hubiese pasado. Se fija su reloj a enero de 2026, sin cambiar aserciones ni lógica de producción, siguiendo el patrón ya usado en el proyecto.
+- Compilación TypeScript/Vite y comprobación de estilo del frontend.
+- Revisión previa de interfaz: 72 mediciones de anchura, 320/390/760/1440 px, sin desbordamientos de página; recorridos con respuestas aisladas para no modificar datos reales.
+
+CAMBIOS DE PRESENTACIÓN INTENCIONADOS
+Cabecera y pie compartidos; sesión en desplegable; fotos originales; pasos separados; detalles y avisos plegados; carrusel de bloques; filtros; mapa junto a la lista en ordenador y vistas en móvil. Newsletter, búsqueda global, redes y enlaces sin destino están marcados como pendientes, según decisión del usuario; no sustituyen funciones que existieran.
+
+LÍMITES
+No se afirma que estas pruebas cubran todos los posibles fallos de proveedores externos. La suite usa servicios simulados y PostgreSQL efímero; las pruebas de interfaz usan respuestas aisladas para acciones mutables. No se modifica la base de desarrollo ni se consumen generaciones reales en esta revisión.
+
+Actualización de la revisión de PR (2026-12-02)
+- El carrusel mide la tarjeta visible y adapta su altura al deslizar, desplegar detalles y cambiar de tamaño; desconecta observadores al desmontarse.
+- Lugares deriva el destacado de los resultados visibles y las selecciones. Un filtro no deja un botón apuntando a una tarjeta oculta; las prioridades se conservan.
+- Se conservan todos los PNG originales. Las 33 copias WebP y su catálogo de anchos se generan con scripts-optimize-images.py; FotoLocal usa srcset y sizes. Las cuatro fotos de inicio pasan de 21.921.833 bytes a 1.612.046 en la variante de 1280 px (~92,6 % menos).
+- npm run test:browser: 12 casos superados (6 escenarios en escritorio y móvil de 390 px), con API controlada y sin datos reales: registro/login y errores, altura del carrusel, filtros/prioridades, guardado/apertura/título/edición persistida, inicio e imágenes y configuración/generación/reintento.
+- Las pruebas usan componentes reales y respuestas simuladas. El recorrido de configuración parte de un viaje precargado y no verifica búsqueda externa de destinos, correo real ni proveedores de rutas.
+- npm run lint y npm run build correctos; persiste el aviso ya conocido del paquete principal >500 kB. git diff --check correcto.
+- .github/workflows/frontend.yml ejecuta estas comprobaciones en PR y en main.
+
+Segunda revisión de PR (2026-12-02)
+- Las tarjetas fuera de vista se recortan a la altura de la visible sin cerrar sus detalles ni desmontarlas. El carrusel no ofrece desplazamiento vertical sobrante; conserva el desplazamiento horizontal suave y funciona al alternar Lista/Mapa.
+- Las portadas por defecto de Mis recuerdos usan FotoLocal y tamaños adaptados a sus columnas; las miniaturas privadas siguen utilizando su API.
+- El resultado muestra siempre Ruta sin guardar, Cambios sin guardar o Ruta guardada en Mis viajes, incluso con el panel de guardado cerrado. Solo cambia a guardada tras la confirmación de la API; un fallo mantiene el estado pendiente.
+- Pruebas ampliadas para rutas nuevas y existentes, error/reintento de guardado, portadas y carrusel sin altura desplazable residual, en escritorio y móvil. Todos los datos de las pruebas son aislados.
+- Validación final: 16 pruebas de navegador superadas; lint, compilación y git diff --check correctos. Persiste el aviso conocido del paquete principal >500 kB.
+
+Tercera revisión de PR (2026-12-02)
+- GuardarViaje comunica si su contenido sigue pendiente. El aviso del resultado refleja los cambios del título después de guardar y recupera el estado guardado si se restaura el título original. Los fallos de guardado mantienen el aviso pendiente.
+- Los tres mapas comparten URL de teselas y atribución en configuracionMapa.ts; respetan VITE_MAP_TILES_URL y VITE_MAP_ATTRIBUTION, con OpenStreetMap por defecto.
+- Las pruebas recorren edición/restauración/reintento del título en rutas nuevas y existentes y verifican teselas y atribución en destino, lugares e itinerario, con un proveedor local de prueba.
+- Validación final: 18 pruebas de navegador superadas; lint, compilación y git diff --check correctos. Persiste el aviso conocido del paquete principal >500 kB.
+
+Correcciones de los puntos 2 a 9 (2026-12-03)
+- Mapa -> Ver tarjeta alinea la tarjeta completa, conserva el foco y sincroniza el indicador del carrusel. Las flechas se desactivan en los extremos y muestran Actividad N de M.
+- Un título modificado en el resultado generado y un guardado en curso activan la confirmación de salida de la aplicación y la protección de recarga. Al guardar o restaurar el título, la protección se retira. La propuesta inicial sin edición de título mantiene su comportamiento anterior.
+- Texto oscuro sobre el naranja del pie, comprobado con el umbral de contraste 4,5:1. Se conserva el logotipo blanco.
+- La selección sustituye los avisos incluso cuando el servidor devuelve una lista vacía. La decoración de verificación permanece dentro de la página a 761 px, sin ocultar el desbordamiento del documento.
+- Las pantallas secundarias se descargan al abrirlas mediante React.lazy/Suspense. Paquete inicial: 242,96 kB (76,16 kB gzip), frente a ~584,93 kB anteriormente. Desaparece el aviso de paquete >500 kB. Ocho fuentes WOFF2: 277.340 bytes frente a 690.868 de las TTF. Originales y licencias conservados; script de regeneración incluido.
+- Regresiones permanentes ampliadas a 16 escenarios en tres perfiles (Chromium escritorio/móvil y Firefox). Incluyen navegación real de la app con confirmación/cancelación del título, avisos que desaparecen, mapa/carrusel, extremos, contraste/desbordamiento, recuperación de planes tras respuesta perdida, correo y renovación CSRF. También se comprueba que inicio solicita WOFF2 y no descarga las pantallas secundarias.
+- Integración adicional sin interceptar las API: Spring real + PostgreSQL efímero en Chromium y Firefox. Login, cookies/sesión tras recargar, consultas privadas, rechazo de escritura sin CSRF y logout. Credenciales desechables y claves de proveedores vacías; no usa cuentas ni datos de desarrollo. Comprobaciones incorporadas al workflow de la PR.
+- La integración real no envía correo ni genera con proveedores externos: esos recorridos siguen cubiertos con respuestas controladas. No se afirma una prueba real de extremo a extremo de dichos proveedores. Instrucciones reproducibles en frontend/tests/README.md.
+
+Correcciones adicionales de la revisión (2026-12-03)
+- Las pantallas diferidas tienen un límite de errores que conserva la cabecera y permite volver al inicio o recargar si falla su descarga.
+- Editar desde el resumen solicita confirmación antes de descartar un título pendiente; cancelar conserva el resultado. Durante un guardado se bloquea la vuelta interna al resumen.
+- Un login completado después de abandonar el formulario actualiza la sesión sin cambiar la pantalla elegida. La edición de lugares espera a que aparezca el buscador antes de enfocarlo; el observador se desconecta al encontrarlo o salir del paso.
+- El despliegue excluye PNG y TTF que ya tienen copias optimizadas, conservando originales y licencias en el repositorio y en desarrollo. Paquete publicado: 17.450.790 bytes, frente a 89.394.852 anteriores (aproximadamente un 80,5 % menos).
+- La batería de navegador incorpora recuperación de módulos, login tardío, confirmación/cancelación interna, bloqueo durante guardado y foco tras cargar lugares. Se añaden dos comprobaciones del paquete publicado real.
+- La integración espera a que la navegación a Mis recuerdos haya terminado antes de abrir el menú, evitando que el enfoque inicial cierre un menú abierto prematuramente.
+- Por indicación del usuario, no se actualiza Vite ni se amplían los recorridos reales de edición de visitas y mutación de fotografías.

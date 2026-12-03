@@ -1,0 +1,66 @@
+.crear-viaje.crear-viaje-configuracion { max-width: 1180px; padding-bottom: 90px; }
+.crear-viaje-configuracion > .boton-volver { display: none; }
+.crear-viaje-configuracion .acompanamiento { padding: 0; margin-bottom: 58px; overflow: visible; }
+.crear-viaje-configuracion .pasos { display: flex; justify-content: space-between; gap: 20px; }
+.crear-viaje-configuracion .pasos::before { display: none; }
+.crear-viaje-configuracion .pasos li { flex-direction: row; gap: 9px; text-align: left; }
+.crear-viaje-configuracion .pasos li > span { width: 38px; height: 38px; border: var(--rute-border); background: var(--rute-cream); color: var(--rute-ink); box-shadow: none; font-size: 1.05rem; }
+.crear-viaje-configuracion .pasos li[data-completado] > span { background: var(--rute-blue); }
+.crear-viaje-configuracion .pasos li[aria-current] > span { background: var(--rute-orange); }
+.crear-viaje-configuracion .pasos strong { font-size: .85rem; font-weight: 400; }
+.destino-fechas { display: grid; grid-template-columns: minmax(0, 1fr) 285px; gap: 7%; }
+.destino-principal { min-width: 0; }
+.destino-antetitulo { color: var(--rute-muted); font-size: .9rem; margin-bottom: 5px; }
+.destino-principal h1 { font-size: 2rem; margin-bottom: 32px; outline: none; }
+.destino-datos { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .9fr); gap: 35px; border: 0; padding: 0; margin: 0; min-width: 0; }
+.destino-ciudad { min-width: 0; }
+.destino-datos label { display: block; font-size: 1.15rem; margin-bottom: 14px; }
+.destino-datos input { width: 100%; min-width: 0; min-height: 44px; padding: 10px 15px; border: var(--rute-border); border-radius: var(--rute-radius-pill); background: white; color: var(--rute-ink); font: inherit; font-size: .875rem; }
+.destino-datos .fecha-entrada input { padding-right: 44px; }
+.destino-datos .fecha-selector { position: absolute; left: 0; bottom: 0; min-width: 0; max-width: 1px; width: 1px; height: 1px; min-height: 0; padding: 0; border: 0; opacity: 0; pointer-events: none; }
+.destino-datos .fecha-calendario { height: 44px; border-radius: 0 24px 24px 0; }
+.destino-fechas-campos .campo-fecha + .campo-fecha { margin-top: 26px; }
+.destino-fechas-campos > p { font-size: .75rem; color: var(--rute-muted); line-height: 1.6; margin-top: 25px; }
+.destino-datos .destino-sugerencias { border: var(--rute-border); box-shadow: 0 8px 20px #10120d12; }
+.destino-datos .destino-sugerencias li[aria-selected="true"] { background: var(--rute-blue); }
+.destino-mapa, .destino-mapa-vacio { width: 100%; height: 245px; margin-top: 24px; border: var(--rute-border); border-radius: 24px; overflow: hidden; }
+.destino-mapa .leaflet-container { width: 100%; height: 100%; font-family: var(--rute-font-body); z-index: 0; }
+.destino-marcador span { display: block; width: 24px; height: 24px; border: 2px solid var(--rute-ink); border-radius: 50%; background: var(--rute-orange); box-shadow: 0 0 0 5px #ffffffa0; }
+.destino-mapa-vacio { background: var(--rute-blue); display: flex; flex-direction: column; justify-content: center; padding: 24px; }
+.destino-mapa-vacio > span { font-size: 3rem; line-height: 1; margin-bottom: 16px; }
+.destino-mapa-vacio p { font-family: var(--rute-font-heading); font-size: 1.35rem; }
+.destino-mapa-vacio small { color: var(--rute-muted); font-size: .75rem; margin-top: 8px; }
+.destino-lateral { min-width: 0; padding-top: 20px; }
+.destino-resumen { background: var(--rute-cream); border: var(--rute-border); border-radius: 29px; padding: 28px 26px; min-height: 284px; }
+.destino-resumen h2 { font-size: 1.8rem; margin-bottom: 16px; }
+.destino-resumen dt { color: var(--rute-muted); font-size: .8rem; margin-top: 14px; }
+.destino-resumen dd { margin: 3px 0 0; font-size: 1.05rem; overflow-wrap: anywhere; }
+.destino-acciones { display: flex; justify-content: space-between; gap: 12px; margin-top: 30px; }
+.destino-acciones .boton { padding: 9px 18px; font-size: .8rem; min-height: 42px; }
+.destino-errores { outline: none; }
+.destino-errores:not(:empty) { margin-top: 24px; border: 1px solid var(--rute-danger); border-radius: 16px; padding: 14px 18px; background: var(--rute-danger-surface); color: var(--rute-danger); font-size: .85rem; }
+@media (max-width: 1000px) {
+  .destino-fechas { gap: 30px; grid-template-columns: minmax(0, 1fr) 260px; }
+  .destino-datos { grid-template-columns: 1fr; gap: 24px; }
+  .destino-fechas-campos { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .destino-fechas-campos .campo-fecha + .campo-fecha { margin: 0; }
+  .destino-fechas-campos > p { grid-column: 1 / -1; margin: 0; }
+}
+@media (max-width: 760px) {
+  .crear-viaje.crear-viaje-configuracion { padding-bottom: 50px; }
+  .crear-viaje-configuracion .acompanamiento { margin-bottom: 34px; }
+  .crear-viaje-configuracion .pasos { gap: 6px; }
+  .crear-viaje-configuracion .pasos li { flex: 1; flex-direction: column; text-align: center; gap: 8px; }
+  .crear-viaje-configuracion .pasos li > span { width: 34px; height: 34px; font-size: .9rem; }
+  .crear-viaje-configuracion .pasos strong { font-size: .6rem; }
+  .destino-fechas { grid-template-columns: 1fr; gap: 28px; }
+  .destino-principal h1 { font-size: 1.95rem; }
+  .destino-datos { display: flex; flex-direction: column; }
+  .destino-datos label { font-size: 1rem; }
+  .destino-lateral { padding: 0; }
+  .destino-resumen { min-height: 0; padding: 23px; }
+  .destino-resumen dl { display: grid; grid-template-columns: 90px minmax(0, 1fr); gap: 12px; align-items: baseline; }
+  .destino-resumen dt, .destino-resumen dd { margin: 0; }
+  .destino-resumen dd { font-size: .95rem; }
+  .destino-mapa, .destino-mapa-vacio { height: 220px; }
+}

@@ -46,7 +46,7 @@ export function BuscadorDestinos({ seleccionado, onSeleccionar }: Props) {
         }
       } catch (error) {
         if (!vigente) return
-        let mensaje = 'No se puede conectar con el backend. Comprueba que esté arrancado.'
+        let mensaje = 'No hemos podido buscar destinos. Vuelve a intentarlo.'
         if (error instanceof Error && error.name === 'TimeoutError') {
           mensaje = 'La búsqueda está tardando demasiado. Inténtalo de nuevo.'
         } else if (error instanceof Error && error.name === 'Error') {

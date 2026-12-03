@@ -24,7 +24,13 @@ export async function peticionApi(ruta: string, opciones: RequestInit = {}): Pro
   const ejecutar = async () => {
     const cabeceras = new Headers(opciones.headers)
     if (modifica) { const csrf = await obtenerCsrf(); cabeceras.set(csrf.cabecera, csrf.token) }
-    return fetch(ruta, { ...opciones, headers: cabeceras, credentials: 'same-origin', cache: 'no-store' })
+    try {
+      return await fetch(ruta, { ...opciones, headers: cabeceras, credentials: 'same-origin', cache: 'no-store' })
+    } catch (fallo) {
+      if (fallo instanceof Error && fallo.name === 'TimeoutError') throw new Error('La operación está tardando demasiado. Vuelve a intentarlo.')
+      if (fallo instanceof TypeError) throw new Error('No hemos podido conectar. Comprueba tu conexión y vuelve a intentarlo.')
+      throw fallo
+    }
   }
   let respuesta = await ejecutar()
   if (modifica && respuesta.status === 403) {
@@ -67,7 +73,7 @@ export async function obtenerSesion(): Promise<UsuarioCuenta | null> {
   const respuesta = await peticionApi('/api/auth/sesion', { signal: AbortSignal.timeout(10000) })
   if (respuesta.status === 401) return null
   const datos: unknown = await respuesta.json().catch(() => null)
-  if (!respuesta.ok || !esUsuario(datos)) throw new Error('No podemos comprobar tu sesión. Comprueba que el backend esté disponible.')
+  if (!respuesta.ok || !esUsuario(datos)) throw new Error('No podemos comprobar tu sesión. Vuelve a intentarlo.')
   return datos
 }
 
