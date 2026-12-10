@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { urlTeselasMapa, atribucionMapa } from '../configuracionMapa'
 import { divIcon, latLngBounds } from 'leaflet'
 import type { Marker as Marcador } from 'leaflet'
 import { MapContainer, Marker, Popup, TileLayer, useMap } from 'react-leaflet'
@@ -73,8 +74,8 @@ export default function MapaSeleccionLugares({ lugares, selecciones, activo, onA
   return <>
     {error && <p role="status" className="mapa-aviso">No se ha podido cargar parte del mapa. Puedes seguir eligiendo lugares en la lista.</p>}
     <MapContainer className="mapa-itinerario-lienzo" center={[puntos[0].latitud, puntos[0].longitud]} zoom={13} scrollWheelZoom={false}>
-      <TileLayer url={import.meta.env.VITE_MAP_TILES_URL || 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'}
-        attribution={'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'}
+      <TileLayer url={urlTeselasMapa}
+        attribution={atribucionMapa}
         maxZoom={19} eventHandlers={{ tileerror: () => setError(true) }} />
       <Encuadre lugares={puntos} activo={activo} />
       {puntos.map(lugar => <Punto key={lugar.id} lugar={lugar} estado={estados.get(lugar.id)} activo={activo === lugar.id}

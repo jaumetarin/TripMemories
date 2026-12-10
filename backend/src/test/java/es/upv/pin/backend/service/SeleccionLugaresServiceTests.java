@@ -12,7 +12,7 @@ import static org.mockito.ArgumentMatchers.*;
 
 class SeleccionLugaresServiceTests {
     private final PreparacionCandidatosService preparacion = mock(PreparacionCandidatosService.class);
-    private final ConfiguracionItinerarioService configuraciones = new ConfiguracionItinerarioService(new FechaHoraService(), new PreferenciasService());
+    private final ConfiguracionItinerarioService configuraciones = new ConfiguracionItinerarioService(new FechaHoraService(java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T12:00:00Z"), java.time.ZoneOffset.UTC)), new PreferenciasService());
     private final CatalogoLugaresService servicio = new CatalogoLugaresService(preparacion, configuraciones, new MuestraLugaresService());
     private final MockHttpSession sesion = new MockHttpSession();
     private final LugarDto museo = lugar("museo", "Museo del Prado", CategoriaTuristica.ARTE_MUSEOS);

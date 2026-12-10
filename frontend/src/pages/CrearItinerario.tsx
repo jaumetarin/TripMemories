@@ -3,19 +3,20 @@ import type { SubmitEvent } from 'react'
 import { ErrorObligatoriosPendientes } from '../api'
 import { confirmarConfiguracion, generarItinerario, obtenerConsumoGeneracion, obtenerCatalogoPreferencias, obtenerOpcionesGastoDistancia, validarFechaHora, revisarSeleccionLugares } from '../api'
 import type { Alojamiento, CategoriaPreferencia, ConfiguracionItinerario, ConsumoGeneracion, Destino, FechaHora, ItinerarioGenerado, OpcionesGastoDistancia, Preferencias, RitmoDiario, SeleccionLugar } from '../api'
-import { Icon } from '../assets/Icon'
-import { BuscadorDestinos } from '../components/BuscadorDestinos'
-import { BuscadorAlojamientos } from '../components/BuscadorAlojamientos'
+import { AlojamientoHorarios } from './AlojamientoHorarios'
 import { CandidatosLugares } from '../components/CandidatosLugares'
-import { CampoFecha } from '../components/CampoFecha'
 import ItinerarioPorDias from '../components/ItinerarioPorDias'
 import { PreferenciasGasto } from './PreferenciasGasto'
 import { RevisarPlan } from './RevisarPlan'
 import { ElegirLugares } from './ElegirLugares'
 import type { CampoPlan } from './RevisarPlan'
+import './ResultadoItinerario.css'
 import { GuardarViaje } from '../components/GuardarViaje'
+import type { EstadoSalidaResultado } from '../components/GuardarViaje'
+import { useConfirmacion } from '../components/useConfirmacion'
 import type { DestinoGuardado, ViajeGuardado } from '../viajes'
 import './CrearItinerario.css'
+import { DestinoFechas } from './DestinoFechas'
 
 type CrearItinerarioProps = {
   onVolver: () => void
@@ -23,7 +24,7 @@ type CrearItinerarioProps = {
   viajeInicial?: ViajeGuardado
 }
 
-const etapas = ['Destino y disponibilidad', 'Preferencias y gasto', 'Elegir lugares', 'Revisar y generar', 'Tu itinerario']
+const etapas = ['Destino y fechas', 'Alojamiento', 'Actividades', 'Lugares', 'Itinerario']
 
 // Unimos los campos sin convertirlos a UTC: son horas locales del destino.
 function unirFechaHora(fecha: string, hora: string): string | null {
@@ -52,6 +53,9 @@ const selectoresEdicion: Record<CampoPlan, string> = {
 }
 
 export function CrearItinerario({ onVolver, onVerViajes, viajeInicial }: CrearItinerarioProps) {
+  const confirmacion = useConfirmacion()
+  const contenedor = useRef<HTMLElement>(null)
+  const [estadoSalidaResultado, setEstadoSalidaResultado] = useState<EstadoSalidaResultado>({ pendiente: false, guardando: false })
   const inicial = viajeInicial?.configuracion
   const [destinoGuardado, setDestinoGuardado] = useState<DestinoGuardado | undefined>(viajeInicial
     ? { id: viajeInicial.resumen.id, revision: viajeInicial.resumen.revision, titulo: viajeInicial.resumen.titulo } : undefined)
@@ -60,11 +64,12 @@ export function CrearItinerario({ onVolver, onVerViajes, viajeInicial }: CrearIt
   const [horaLlegada, setHoraLlegada] = useState(inicial?.disponibilidad.llegada.slice(11, 16) ?? '10:00')
   const [fechaSalida, setFechaSalida] = useState(inicial?.disponibilidad.salida.slice(0, 10) ?? '')
   const [horaSalida, setHoraSalida] = useState(inicial?.disponibilidad.salida.slice(11, 16) ?? '18:00')
+  const [sinAlojamiento, setSinAlojamiento] = useState(false)
   const [alojamiento, setAlojamiento] = useState(inicial?.alojamiento ?? '')
   const [alojamientoLocalizado, setAlojamientoLocalizado] =
     useState<Alojamiento | null>(inicial?.alojamientoLocalizado ?? null)
   const [disponibilidad, setDisponibilidad] = useState<FechaHora | null>(inicial?.disponibilidad ?? null)
-  const [paso, setPaso] = useState<'destino' | 'preferencias' | 'lugares' | 'resumen' | 'resultado'>('destino')
+  const [paso, setPaso] = useState<'destino' | 'alojamiento' | 'preferencias' | 'lugares' | 'resumen' | 'resultado'>('destino')
   const [selecciones, setSelecciones] = useState<SeleccionLugar[]>(inicial?.selecciones ?? [])
   const [avisosSeleccion, setAvisosSeleccion] = useState<string[]>([])
   const [errorSeleccion, setErrorSeleccion] = useState('')
@@ -103,12 +108,11 @@ export function CrearItinerario({ onVolver, onVerViajes, viajeInicial }: CrearIt
   const [resultadoReutilizado, setResultadoReutilizado] = useState(false)
   const [generacionId, setGeneracionId] = useState<string | null>(null)
   const [resultadoGuardado, setResultadoGuardado] = useState<DestinoGuardado | null>(null)
+  const [guardadoPendiente, setGuardadoPendiente] = useState(true)
   const peticion = useRef<AbortController | null>(null)
   const peticionConfirmacion = useRef<AbortController | null>(null)
   const peticionGeneracion = useRef<AbortController | null>(null)
   const campoEdicion = useRef<CampoPlan | null>(null)
-  const errores = useRef<HTMLDivElement>(null)
-  const inicio = useRef<HTMLInputElement>(null)
   const titulo = useRef<HTMLHeadingElement>(null)
 
   useEffect(() => () => {
@@ -162,7 +166,7 @@ export function CrearItinerario({ onVolver, onVerViajes, viajeInicial }: CrearIt
       .catch(error => {
         if (!vigente) return
         setErrorCatalogo(error instanceof Error && error.name === 'Error'
-          ? error.message : 'No se pueden cargar las opciones. Comprueba la conexión con el backend y vuelve a intentarlo.')
+          ? error.message : 'No hemos podido cargar las opciones. Vuelve a intentarlo.')
       })
       .finally(() => { if (vigente) setCargandoCatalogo(false) })
     return () => { vigente = false; controlador.abort() }
@@ -170,18 +174,39 @@ export function CrearItinerario({ onVolver, onVerViajes, viajeInicial }: CrearIt
 
   useEffect(() => {
     if (campoEdicion.current && paso !== 'resumen') {
-      document.querySelector<HTMLElement>(selectoresEdicion[campoEdicion.current])?.focus()
+      const selector = selectoresEdicion[campoEdicion.current]
       campoEdicion.current = null
-    } else if (paso === 'resumen' || paso === 'preferencias' || paso === 'lugares' || paso === 'resultado') {
+      const enfocar = () => {
+        const campo = contenedor.current?.querySelector<HTMLElement>(selector)
+        campo?.focus()
+        return !!campo
+      }
+      if (enfocar()) return
+      titulo.current?.focus()
+      const observador = new MutationObserver(() => { if (enfocar()) observador.disconnect() })
+      if (contenedor.current) observador.observe(contenedor.current, { childList: true, subtree: true })
+      return () => observador.disconnect()
+    } else if (paso === 'alojamiento' || paso === 'destino' || paso === 'resumen' || paso === 'preferencias' || paso === 'lugares' || paso === 'resultado') {
       titulo.current?.focus()
     }
   }, [paso])
 
-  useEffect(() => {
-    if (!validando && (errorDisponibilidad || errorDestino || errorAlojamiento)) {
-      errores.current?.focus()
-    }
-  }, [validando, errorDisponibilidad, errorDestino, errorAlojamiento])
+  async function continuarDestino() {
+    if (peticion.current) return
+    setErrorDestino(destinoSeleccionado ? '' : 'Selecciona un destino de la lista de sugerencias.')
+    setErrorDisponibilidad('')
+    if (!destinoSeleccionado) return
+    if (!fechaLlegada || !fechaSalida) { setErrorDisponibilidad('Introduce las fechas de inicio y fin.'); return }
+    if (fechaLlegada < obtenerFechaActual()) { setErrorDisponibilidad('La fecha de llegada debe ser hoy o un día posterior.'); return }
+    const controlador = new AbortController()
+    peticion.current = controlador; setValidando(true)
+    try {
+      await validarFechaHora(`${fechaLlegada}T00:00`, `${fechaSalida}T23:59`, controlador.signal)
+      if (!controlador.signal.aborted) setPaso('alojamiento')
+    } catch (error) {
+      if (!controlador.signal.aborted) setErrorDisponibilidad(error instanceof Error ? error.message : 'No hemos podido comprobar las fechas. Vuelve a intentarlo.')
+    } finally { peticion.current = null; if (!controlador.signal.aborted) setValidando(false) }
+  }
 
   async function continuar(evento: SubmitEvent<HTMLFormElement>) {
     evento.preventDefault()
@@ -228,7 +253,7 @@ export function CrearItinerario({ onVolver, onVerViajes, viajeInicial }: CrearIt
       }
     } catch (error) {
       if (controlador.signal.aborted) return
-      let mensaje = 'No se puede conectar con el backend. Comprueba que esté arrancado e inténtalo de nuevo.'
+      let mensaje = 'No hemos podido conectar. Vuelve a intentarlo.'
       if (error instanceof Error && error.name === 'TimeoutError') {
         mensaje = 'La validación está tardando demasiado. Vuelve a intentarlo.'
       } else if (error instanceof Error && error.name === 'Error') {
@@ -242,8 +267,8 @@ export function CrearItinerario({ onVolver, onVerViajes, viajeInicial }: CrearIt
   }
 
   function editarDisponibilidad() {
-    setPaso('destino')
-    window.requestAnimationFrame(() => inicio.current?.focus())
+    setPaso('alojamiento')
+    window.requestAnimationFrame(() => document.querySelector<HTMLInputElement>('#hora-llegada')?.focus())
   }
 
   function reintentarCatalogo() {
@@ -252,8 +277,13 @@ export function CrearItinerario({ onVolver, onVerViajes, viajeInicial }: CrearIt
     setReintentoCatalogo(valor => valor + 1)
   }
 
-  function editarApartado(campo: CampoPlan) {
-    if (peticionConfirmacion.current || peticionGeneracion.current) return
+  async function editarApartado(campo: CampoPlan) {
+    if (peticionConfirmacion.current || peticionGeneracion.current || estadoSalidaResultado.guardando) return
+    if (estadoSalidaResultado.pendiente && !await confirmacion.pedir({
+      titulo: '¿Descartar el título pendiente?',
+      mensaje: 'Editar la configuración descartará el resultado actual y su título pendiente. El viaje guardado se conservará.',
+      accion: 'Descartar título y editar', destructiva: true,
+    })) return
     setConfiguracionConfirmada(null)
     setItinerario(null)
     setGeneracionId(null)
@@ -263,7 +293,7 @@ export function CrearItinerario({ onVolver, onVerViajes, viajeInicial }: CrearIt
     setProblemasObligatorios([])
     campoEdicion.current = campo
     const esDisponibilidad = ['destino', 'fechas', 'horarios', 'alojamiento'].includes(campo)
-    setPaso(campo === 'lugares' ? 'lugares' : esDisponibilidad ? 'destino' : 'preferencias')
+    setPaso(campo === 'lugares' ? 'lugares' : esDisponibilidad ? (campo === 'horarios' || campo === 'alojamiento' ? 'alojamiento' : 'destino') : 'preferencias')
   }
 
   const configuracionActual: ConfiguracionItinerario | null = destinoSeleccionado && disponibilidad ? {
@@ -284,7 +314,7 @@ export function CrearItinerario({ onVolver, onVerViajes, viajeInicial }: CrearIt
 
   const actualizarSeleccion = useCallback((actuales: SeleccionLugar[], avisos: string[]) => {
     setSelecciones(anteriores => JSON.stringify(anteriores) === JSON.stringify(actuales) ? anteriores : actuales)
-    if (avisos.length) setAvisosSeleccion(avisos)
+    setAvisosSeleccion(actual => JSON.stringify(actual) === JSON.stringify(avisos) ? actual : avisos)
     setConfiguracionConfirmada(null)
     setItinerario(null)
     setGeneracionId(null)
@@ -347,7 +377,7 @@ export function CrearItinerario({ onVolver, onVerViajes, viajeInicial }: CrearIt
       setErrorConfirmacion(error instanceof Error && error.name === 'TimeoutError'
         ? 'La confirmación está tardando demasiado. Revisa la conexión y vuelve a intentarlo.'
         : error instanceof Error && error.name === 'Error' ? error.message
-        : 'No se puede conectar con el backend. Tus datos se conservan; vuelve a intentar la confirmación.')
+        : 'No hemos podido confirmar el viaje. Tus datos se conservan; vuelve a intentarlo.')
     } finally {
       if (peticionConfirmacion.current === controlador) {
         peticionConfirmacion.current = null
@@ -373,6 +403,7 @@ export function CrearItinerario({ onVolver, onVerViajes, viajeInicial }: CrearIt
       setItinerario(generado.itinerario)
       setGeneracionId(generado.generacionId)
       setResultadoGuardado(null)
+      setGuardadoPendiente(true)
       setResultadoReutilizado(generado.reutilizado)
       setVistaResultado('plan')
       setPaso('resultado')
@@ -382,7 +413,7 @@ export function CrearItinerario({ onVolver, onVerViajes, viajeInicial }: CrearIt
       setErrorGeneracion(error instanceof Error && error.name === 'TimeoutError'
         ? 'La generación ha tardado demasiado. Tus datos siguen confirmados; vuelve a intentarlo.'
         : error instanceof Error && error.name === 'Error' ? error.message
-        : 'No se ha podido conectar con el backend. Tus datos siguen confirmados; vuelve a intentarlo.')
+        : 'No hemos podido generar el itinerario. Tus datos siguen confirmados; vuelve a intentarlo.')
     } finally {
       if (peticionGeneracion.current === controlador) {
         peticionGeneracion.current = null
@@ -392,16 +423,17 @@ export function CrearItinerario({ onVolver, onVerViajes, viajeInicial }: CrearIt
     }
   }
 
-  const indiceActual = paso === 'destino' ? 0 : paso === 'preferencias' ? 1 : paso === 'lugares' ? 2 : paso === 'resumen' ? 3 : 4
+  const indiceActual = paso === 'destino' ? 0 : paso === 'alojamiento' ? 1 : paso === 'preferencias' ? 2 : paso === 'lugares' ? 3 : 4
   const idsProgramados = new Set(itinerario?.dias.flatMap(dia => dia.bloques
     .filter(bloque => bloque.tipo === 'VISITA' && bloque.candidato !== null)
     .map(bloque => bloque.candidato!.lugar.id)) ?? [])
 
   return (
-    <section className={`crear-viaje${paso === 'preferencias' ? ' crear-viaje-preferencias' : paso === 'lugares' ? ' crear-viaje-lugares' : paso === 'resumen' ? ' crear-viaje-revision' : paso === 'resultado' ? ' crear-viaje-resultado' : ''}`} aria-labelledby="crear-titulo">
+    <section ref={contenedor} className={`crear-viaje${(paso === 'destino' || paso === 'alojamiento' || paso === 'preferencias' || paso === 'lugares' || paso === 'resumen') ? ' crear-viaje-configuracion' : ''}${paso === 'preferencias' ? ' crear-viaje-preferencias' : paso === 'lugares' ? ' crear-viaje-lugares' : paso === 'resumen' ? ' crear-viaje-revision' : paso === 'resultado' ? ' crear-viaje-resultado' : ''}`} aria-labelledby="crear-titulo">
+      {confirmacion.dialogo}
       <button className="boton-volver" type="button" onClick={onVolver} disabled={confirmando || generando}>← {viajeInicial ? 'Volver a Mis viajes' : 'Volver al inicio'}</button>
       {viajeInicial && <p className="resultado-nota">Estás preparando cambios para «{viajeInicial.resumen.titulo}». El viaje guardado no cambiará hasta que pulses Guardar cambios en el resultado.</p>}
-      <nav className="acompanamiento" aria-label="Etapas del itinerario">
+      <nav className="acompanamiento" aria-label="Etapas del itinerario" hidden={generando || paso === 'resultado'}>
         <ol className="pasos">
           {etapas.map((etapa, indice) => {
             const completado = indice < indiceActual
@@ -412,103 +444,34 @@ export function CrearItinerario({ onVolver, onVerViajes, viajeInicial }: CrearIt
           })}
         </ol>
       </nav>
-      <div className="crear-intro">
+      {(paso === 'lugares' || paso === 'resultado') && <div className="crear-intro">
         <p className="antetitulo">{`PASO ${indiceActual + 1} DE ${etapas.length}`}</p>
-        <h1 ref={titulo} tabIndex={-1} id="crear-titulo">{paso === 'destino' ? '¿Dónde empieza tu próxima historia?' : paso === 'preferencias' ? 'Preferencias y gasto' : paso === 'lugares' ? 'Elige tus imprescindibles' : paso === 'resumen' ? generando ? 'Tu viaje está tomando forma' : 'Revisa tu plan' : 'Tu itinerario'}</h1>
-        <p className="subtitulo">{paso === 'destino' ? 'Elige el destino y el tiempo que tendrás para descubrirlo.' : paso === 'preferencias' ? 'Cuéntanos cómo te gusta viajar para darle forma a tu itinerario.' : paso === 'lugares' ? 'Busca lugares y decide cuáles quieres visitar, priorizar o evitar.' : paso === 'resumen' ? generando ? 'Estamos trabajando en tu propuesta. Tus datos siguen confirmados.' : 'Comprueba los detalles antes de generar tu itinerario. Puedes editar cualquier apartado.' : `Una propuesta para descubrir ${configuracionConfirmada?.destino.nombre ?? 'tu destino'} a tu ritmo.`}</p>
-      </div>
+        <h1 ref={titulo} tabIndex={-1} id="crear-titulo">{paso === 'lugares' ? 'Elegir lugares' : 'Tu ruta está creada'}</h1>
+        <p className="subtitulo">{paso === 'lugares' ? 'Busca lugares y decide cuáles quieres visitar, priorizar o evitar.' : `Una propuesta para descubrir ${configuracionConfirmada?.destino.nombre ?? 'tu destino'} a tu ritmo.`}</p>
+      </div>}
       {avisosSeleccion.length > 0 && <div className="mapa-aviso" role="status">{avisosSeleccion.map(aviso => <p key={aviso}>{aviso}</p>)}
         <button type="button" onClick={() => setAvisosSeleccion([])}>Entendido</button></div>}
       {errorSeleccion && <p className="error-viaje" role="alert">{errorSeleccion}</p>}
       {revisandoSeleccion && <p role="status">Comprobando que tus lugares siguen siendo compatibles…</p>}
-      <div className="crear-distribucion" hidden={paso !== 'destino'}>
-        <form className="formulario-viaje" noValidate onSubmit={continuar} hidden={paso !== 'destino'} aria-busy={validando}>
-          <div className="titulo-formulario"><span className="icono-coleccion"><Icon name="ubicacion" /></span><div><h2>Tu viaje</h2><p>Destino, fechas y horas en un solo lugar.</p></div></div>
-          <fieldset className="campos-viaje" disabled={validando}>
-            <legend className="solo-lectores">Destino y disponibilidad del viaje</legend>
-            <div id="editar-destino">
-            <BuscadorDestinos
-              seleccionado={destinoSeleccionado}
-              onSeleccionar={destino => {
-                if (destino?.id !== destinoSeleccionado?.id) {
-                  setAlojamiento('')
-                  setAlojamientoLocalizado(null)
-                  setErrorAlojamiento('')
-                }
-
-                setDestinoSeleccionado(destino)
-                setErrorDestino('')
-              }}
-            />
-          </div>
-            <div className="disponibilidad-campos">
-              <fieldset className="momento-viaje">
-                <legend>Llegada</legend>
-                <CampoFecha
-                    ref={inicio}
-                    id="fecha-llegada"
-                    nombre="fechaLlegada"
-                    etiqueta="Fecha de llegada"
-                    valor={fechaLlegada}
-                    fechaMinima={obtenerFechaActual()}
-                    descripcion="ayuda-disponibilidad errores-viaje"
-                    onCambiar={fecha => {
-                      setFechaLlegada(fecha)
-                      setErrorDisponibilidad('')
-                    }}
-                  />
-                <label htmlFor="hora-llegada">Hora de llegada aproximada</label>
-                <input id="hora-llegada" name="horaLlegada" type="time" step={60} required
-                  value={horaLlegada} aria-describedby="ayuda-llegada errores-viaje"
-                  onChange={evento => { setHoraLlegada(evento.target.value); setErrorDisponibilidad('') }} />
-                <p className="ayuda-fechas" id="ayuda-llegada">El primer día estará disponible desde esta hora.</p>
-              </fieldset>
-              <fieldset className="momento-viaje">
-                <legend>Salida</legend>
-                <CampoFecha
-                  id="fecha-salida"
-                  nombre="fechaSalida"
-                  etiqueta="Fecha de salida"
-                  valor={fechaSalida}
-                  fechaMinima={fechaLlegada || undefined}
-                  descripcion="ayuda-disponibilidad errores-viaje"
-                  onCambiar={fecha => {
-                    setFechaSalida(fecha)
-                    setErrorDisponibilidad('')
-                  }}
-                />
-                <label htmlFor="hora-salida">Hora de salida aproximada</label>
-                <input id="hora-salida" name="horaSalida" type="time" step={60} required
-                  value={horaSalida} aria-describedby="ayuda-salida errores-viaje"
-                  onChange={evento => { setHoraSalida(evento.target.value); setErrorDisponibilidad('') }} />
-                <p className="ayuda-fechas" id="ayuda-salida">El último día estará disponible hasta esta hora.</p>
-              </fieldset>
-            </div>
-            <p className="ayuda-fechas" id="ayuda-disponibilidad">De 1 a 10 días, contando el primero y el último. La salida debe ser posterior a la llegada. Todas las horas son locales del destino.</p>
-            <BuscadorAlojamientos
-              key={destinoSeleccionado?.id ?? 'sin-destino'}
-              destinoId={destinoSeleccionado?.id ?? null}
-              texto={alojamiento}
-              seleccionado={alojamientoLocalizado}
-              activo={paso === 'destino' && !validando}
-              onCambiar={(texto, seleccionado) => {
-                setAlojamiento(texto)
-                setAlojamientoLocalizado(seleccionado)
-                setErrorAlojamiento('')
-              }}
-            />
-          </fieldset>
-          <div ref={errores} id="errores-viaje" className="errores-viaje" tabIndex={-1} role="alert" aria-atomic="true">
-            {errorDestino && <p className="error-viaje">{errorDestino}</p>}
-            {errorAlojamiento && <p className="error-viaje">{errorAlojamiento}</p>}
-            {errorDisponibilidad && <p className="error-viaje">{errorDisponibilidad}</p>}
-          </div>
-          <p className="aviso-formulario">Comprobaremos tu disponibilidad antes de continuar. El viaje todavía no se guarda.</p>
-          <button className="boton boton-primario continuar" type="submit" disabled={validando}>
-            {validando ? 'Comprobando disponibilidad…' : editandoResumen ? 'Guardar cambios y volver al resumen' : 'Continuar'} <Icon name="flecha" />
-          </button>
-        </form>
-      </div>
+      {paso === 'destino' && <DestinoFechas destino={destinoSeleccionado} fechaLlegada={fechaLlegada} fechaSalida={fechaSalida}
+        fechaMinima={obtenerFechaActual()} ocupado={validando} error={errorDisponibilidad} errorDestino={errorDestino}
+        onDestino={destino => {
+          if (destino?.id !== destinoSeleccionado?.id) { setAlojamiento(''); setAlojamientoLocalizado(null); setErrorAlojamiento(''); setSinAlojamiento(false) }
+          setDestinoSeleccionado(destino); setErrorDestino('')
+        }} onLlegada={fecha => { setFechaLlegada(fecha); setErrorDisponibilidad('') }}
+        onSalida={fecha => { setFechaSalida(fecha); setErrorDisponibilidad('') }}
+        onVolver={onVolver} onContinuar={continuarDestino} />}
+      {paso === 'alojamiento' && <AlojamientoHorarios destino={destinoSeleccionado} fechaLlegada={fechaLlegada} fechaSalida={fechaSalida}
+        horaLlegada={horaLlegada} horaSalida={horaSalida} alojamiento={alojamiento} localizado={alojamientoLocalizado}
+        sinAlojamiento={sinAlojamiento} ocupado={validando} editando={editandoResumen}
+        errores={[errorDestino, errorAlojamiento, errorDisponibilidad]}
+        onHoraLlegada={hora => { setHoraLlegada(hora); setErrorDisponibilidad('') }}
+        onHoraSalida={hora => { setHoraSalida(hora); setErrorDisponibilidad('') }}
+        onAlojamiento={(texto, seleccionado) => { setAlojamiento(texto); setAlojamientoLocalizado(seleccionado); setErrorAlojamiento('') }}
+        onSinAlojamiento={sin => {
+          setSinAlojamiento(sin)
+          if (sin) { setAlojamiento(''); setAlojamientoLocalizado(null); setErrorAlojamiento('') }
+        }} onAtras={() => { setErrorDisponibilidad(''); setErrorAlojamiento(''); setPaso('destino') }} onContinuar={continuar} />}
       {paso === 'resumen' && configuracionActual && (
         <RevisarPlan configuracion={configuracionConfirmada ?? configuracionActual}
           confirmada={configuracionConfirmada !== null} confirmando={confirmando} errorConfirmacion={errorConfirmacion}
@@ -522,15 +485,18 @@ export function CrearItinerario({ onVolver, onVerViajes, viajeInicial }: CrearIt
       )}
       {itinerario && configuracionConfirmada && (
         <div className="resultado-itinerario" hidden={paso !== 'resultado'}>
-          <button className="boton-volver" type="button" onClick={mostrarResumen}>← Volver al resumen</button>
-          <p className="resultado-nota" role="status">{resultadoReutilizado
-            ? 'Hemos recuperado tu último itinerario vigente. Esta consulta no consume otra generación.'
-            : 'Tu itinerario está listo. Puedes volver a consultarlo sin gastar otra generación mientras siga vigente.'}
-            {' '}Guárdala en tu cuenta para conservarla.</p>
+          <button className="boton-volver" type="button" disabled={estadoSalidaResultado.guardando} onClick={mostrarResumen}>← Volver al resumen</button>
+          {resultadoReutilizado && <p className="resultado-nota" role="status">Itinerario recuperado sin consumir una generación.</p>}
+          <p className="resultado-estado-guardado" role="status">{resultadoGuardado && !guardadoPendiente
+            ? 'Ruta guardada en Mis viajes.'
+            : destinoGuardado ? 'Cambios sin guardar. El viaje anterior se conserva hasta que guardes esta ruta.'
+              : 'Ruta sin guardar. Guárdala para encontrarla después en Mis viajes.'}</p>
+          <details className="resultado-guardar"><summary>{destinoGuardado ? 'Guardar cambios del viaje' : 'Guardar ruta'}</summary>
           <GuardarViaje key={generacionId ?? 'sin-identificador'} generacionId={generacionId}
             tituloInicial={destinoGuardado?.titulo ?? `Viaje a ${configuracionConfirmada.destino.nombre}`}
-            destino={destinoGuardado} onGuardado={guardado => { setDestinoGuardado(guardado); setResultadoGuardado(guardado) }}
+            destino={destinoGuardado} onEstadoSalida={setEstadoSalidaResultado} onPendiente={setGuardadoPendiente} onGuardado={guardado => { setDestinoGuardado(guardado); setResultadoGuardado(guardado) }}
             onVerViajes={onVerViajes} />
+          </details>
           <nav className="resultado-vistas" aria-label="Vistas del resultado">
             <button type="button" aria-current={vistaResultado === 'plan' ? 'page' : undefined}
               onClick={() => setVistaResultado('plan')}>Itinerario por días</button>
@@ -538,7 +504,7 @@ export function CrearItinerario({ onVolver, onVerViajes, viajeInicial }: CrearIt
               onClick={() => setVistaResultado('candidatos')}>Lugares considerados ({itinerario.candidatos.length})</button>
           </nav>
           <div hidden={vistaResultado !== 'plan'}>
-          <ItinerarioPorDias
+          <ItinerarioPorDias estiloRute
             itinerario={itinerario}
             configuracion={configuracionConfirmada}
             origenTrazados={resultadoGuardado ? { tipo: 'viaje', id: resultadoGuardado.id, revision: resultadoGuardado.revision }

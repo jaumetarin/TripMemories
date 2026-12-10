@@ -1,0 +1,47 @@
+.resultado-itinerario .ruta-compacta { display: grid; grid-template-columns: minmax(180px, .6fr) minmax(0, 2fr); align-items: start; gap: 30px; border: var(--rute-border); border-radius: 30px; padding: 28px; background: white; }
+.ruta-planning { min-width: 0; }
+.resultado-itinerario .ruta-compacta .resultado-portada { border: 0; border-radius: 0; min-height: 0; background: transparent; overflow: visible; }
+.resultado-itinerario .ruta-compacta .resultado-portada > img { display: block; position: static; width: 100%; height: 330px; object-fit: cover; border: var(--rute-border); border-radius: 20px; }
+.resultado-itinerario .ruta-compacta .resultado-portada > div { position: static; min-height: 0; background: transparent; color: var(--rute-ink); padding: 20px 0 0; }
+.resultado-itinerario .ruta-compacta .resultado-portada h2 { font-size: 1.6rem; }
+.resultado-itinerario .ruta-compacta .resultado-portada p { font-size: .8rem; line-height: 1.6; }
+.resultado-itinerario .ruta-compacta .resultado-portada span { font-size: .75rem; }
+.ruta-planning > h2 { margin-bottom: 12px; }
+.ruta-planning > p { font-size: .75rem; line-height: 1.6; color: var(--rute-muted); margin: 8px 0; }
+.resultado-itinerario .ruta-compacta .itinerario-consejos { margin: 16px 0; padding: 12px 16px; }
+.resultado-itinerario .ruta-compacta .itinerario-consejos > summary { font-size: .8rem; }
+.resultado-itinerario .ruta-compacta .itinerario-navegacion { margin-top: 20px; }
+.resultado-itinerario .ruta-compacta .itinerario-navegacion button { min-width: 88px; padding: 9px 14px; font-size: .85rem; }
+.resultado-itinerario .ruta-compacta .itinerario-distribucion { grid-template-columns: minmax(0, 1fr) minmax(0, .9fr); gap: 20px; }
+.resultado-itinerario .ruta-compacta .itinerario-bloques { display: flex; gap: 14px; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; padding: 4px 3px 14px; scrollbar-width: thin; }
+.resultado-itinerario .ruta-compacta .itinerario-bloque[data-fuera-vista] { max-height: var(--ruta-altura-tarjeta); overflow: clip; }
+.resultado-itinerario .ruta-compacta .itinerario-bloque { flex: 0 0 100%; width: 100%; min-width: 0; align-self: flex-start; scroll-snap-align: start; padding: 16px; gap: 10px; }
+.resultado-itinerario .ruta-compacta .resultado-foto-visita { height: 125px; }
+.resultado-itinerario .ruta-compacta .itinerario-horas { font-size: .75rem; padding: 5px 10px; }
+.resultado-itinerario .ruta-compacta .visita-seleccionar { font-size: 1.05rem; }
+.resultado-itinerario .ruta-compacta .visita-categoria { font-size: .6rem; max-width: 65%; }
+.resultado-itinerario .ruta-compacta .visita-direccion { font-size: .7rem; margin-block: 8px; }
+.resultado-itinerario .ruta-compacta .visita-direccion > span { display: none; }
+.resultado-itinerario .ruta-compacta .itinerario-mapa-panel .mapa-itinerario-lienzo { height: 360px; min-height: 280px; }
+.resultado-itinerario .ruta-compacta .itinerario-dia h3, .resultado-itinerario .ruta-compacta .itinerario-mapa-panel h3 { font-size: .85rem; }
+.ruta-informacion { position: relative; z-index: 1; border-top: var(--rute-border); padding-top: 12px; margin-top: 14px; font-size: .75rem; }
+.ruta-informacion > summary { cursor: pointer; }
+.ruta-informacion-contenido { padding-top: 12px; }
+.ruta-carrusel-controles { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 8px; }
+.ruta-carrusel-controles > button { position: relative; z-index: 1; display: grid; place-items: center; width: 38px; height: 38px; flex-shrink: 0; border: var(--rute-border); border-radius: 50%; background: var(--rute-cream); color: inherit; font: inherit; cursor: pointer; }
+.ruta-carrusel-controles > span { color: var(--rute-muted); font-size: .65rem; text-align: center; }
+@media (max-width: 1050px) and (min-width: 801px) {
+ .resultado-itinerario .ruta-compacta { grid-template-columns: 170px minmax(0, 1fr); gap: 22px; padding: 22px; }
+ .resultado-itinerario .ruta-compacta .itinerario-mapa-panel { position: static; }
+}
+@media (max-width: 800px) {
+ .resultado-itinerario .ruta-compacta { grid-template-columns: 1fr; gap: 26px; padding: 20px; }
+ .resultado-itinerario .ruta-compacta .resultado-portada { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 18px; align-items: center; }
+ .resultado-itinerario .ruta-compacta .resultado-portada > img { height: 150px; border-radius: 16px; }
+ .resultado-itinerario .ruta-compacta .resultado-portada > div { padding: 0; }
+ .resultado-itinerario .ruta-compacta .resultado-portada h2 { font-size: 1.35rem; }
+ .resultado-itinerario .ruta-compacta .itinerario-distribucion { grid-template-columns: 1fr; }
+ .resultado-itinerario .ruta-compacta .resultado-portada-sin-foto { grid-template-columns: 1fr; }
+}
+
+.ruta-carrusel-controles button:disabled { opacity: .4; cursor: default; }

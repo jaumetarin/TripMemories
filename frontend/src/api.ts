@@ -157,7 +157,7 @@ async function leerRespuestaPreferencias(respuesta: Response): Promise<unknown> 
   const datos: unknown = await respuesta.json().catch(() => null)
   if (!respuesta.ok) {
     throw new Error(esObjeto(datos) && typeof datos.mensaje === 'string'
-      ? datos.mensaje : 'No se han podido comprobar las preferencias. Comprueba que el backend esté actualizado y arrancado.')
+      ? datos.mensaje : 'No se han podido comprobar las preferencias. Vuelve a intentarlo.')
   }
   return datos
 }
@@ -247,7 +247,7 @@ export async function confirmarConfiguracion(
   const datos: unknown = await respuesta.json().catch(() => null)
   if (!respuesta.ok) {
     throw new Error(esObjeto(datos) && typeof datos.mensaje === 'string'
-      ? datos.mensaje : 'No se ha podido confirmar la configuración. Comprueba la conexión con el backend e inténtalo de nuevo.')
+      ? datos.mensaje : 'No se ha podido confirmar la configuración. Comprueba tu conexión y vuelve a intentarlo.')
   }
   if (!esConfiguracionItinerario(datos)) {
     throw new Error('El servidor ha devuelto una configuración no válida. No se ha confirmado el viaje.')
@@ -399,7 +399,7 @@ export async function validarFechaHora(
 
   if (!respuesta.ok) {
     const mensaje = typeof datos === 'object' && datos !== null && 'mensaje' in datos
-      && typeof datos.mensaje === 'string' ? datos.mensaje : 'No se han podido validar las fechas y horas. Comprueba que el backend esté arrancado.'
+      && typeof datos.mensaje === 'string' ? datos.mensaje : 'No se han podido validar las fechas y horas. Vuelve a intentarlo.'
     throw new Error(mensaje)
   }
 

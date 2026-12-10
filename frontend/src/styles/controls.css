@@ -1,0 +1,51 @@
+/* Shared controls. Screen-specific sizes remain in the corresponding screen CSS. */
+.boton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--rute-space-2);
+  min-height: var(--rute-control-height);
+  padding: 9px 25px;
+  border: var(--rute-border);
+  border-radius: var(--rute-radius-pill);
+  background: var(--rute-paper);
+  color: var(--rute-ink);
+  font-size: .875rem;
+  font-weight: 400;
+  line-height: 1.25;
+  text-align: center;
+  transition: background var(--rute-transition), transform var(--rute-transition);
+}
+.boton .icono { width: 17px; height: 17px; }
+.boton:hover:not(:disabled) { background: var(--rute-neutral-hover); transform: translateY(-1px); }
+.boton-primario { background: var(--rute-cream); }
+.boton-primario:hover:not(:disabled) { background: var(--rute-cream-hover); }
+.boton-secundario { background: var(--rute-blue); }
+.boton-secundario:hover:not(:disabled) { background: var(--rute-blue-hover); }
+.boton-acento { background: var(--rute-orange); }
+.boton-acento:hover:not(:disabled) { background: var(--rute-orange-hover); }
+.boton:disabled { background: var(--rute-disabled); color: var(--rute-muted); opacity: .6; cursor: not-allowed; transform: none; }
+
+/* Opt-in primitives for upcoming screens: avoid changing specialized date, map,
+   upload or priority controls before migrating their screens. */
+.rute-campo {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--rute-control-height);
+  padding: 9px 18px;
+  border: var(--rute-border);
+  border-radius: var(--rute-radius-pill);
+  background: var(--rute-paper);
+  color: var(--rute-ink);
+  font: inherit;
+}
+textarea.rute-campo { min-height: 120px; border-radius: var(--rute-radius-small); resize: vertical; }
+.rute-campo::placeholder { color: var(--rute-muted); opacity: 1; }
+.rute-campo:disabled { background: var(--rute-disabled); color: var(--rute-muted); cursor: not-allowed; }
+.rute-campo[aria-invalid='true'] { border-color: var(--rute-danger); }
+.rute-etiqueta { display: block; margin-bottom: var(--rute-space-2); font-weight: 500; }
+.rute-ayuda { margin-top: var(--rute-space-2); font-size: var(--rute-text-small); color: var(--rute-muted); }
+.rute-error { margin-top: var(--rute-space-2); color: var(--rute-danger); font-size: var(--rute-text-small); }
+.rute-tarjeta { min-width: 0; padding: var(--rute-space-5); border: var(--rute-border); border-radius: var(--rute-radius-card); background: var(--rute-cream); }
+.rute-etiqueta-pill { display: inline-flex; align-items: center; gap: var(--rute-space-2); padding: 6px 12px; border: var(--rute-border); border-radius: var(--rute-radius-pill); background: var(--rute-blue); color: var(--rute-ink); font-size: var(--rute-text-small); }

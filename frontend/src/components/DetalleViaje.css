@@ -1,0 +1,26 @@
+.mis-viajes.mis-viajes-detalle { max-width: 1180px; padding-bottom: 65px; }
+.mis-viajes-detalle > h1 { font-size: 2rem; outline: none; }
+.detalle-viaje { margin-top: 20px; }
+.detalle-volver { border: 0; background: transparent; padding: 8px 0; color: inherit; font: inherit; font-size: .8rem; text-decoration: underline; text-underline-offset: 3px; }
+.detalle-viaje > .detalle-volver { margin-bottom: 20px; }
+.detalle-barra { display: flex; flex-wrap: wrap; gap: 12px; margin: 24px 0 18px; }
+.detalle-barra .boton { padding: 11px 20px; font-size: .85rem; }
+.detalle-guardado { font-size: .8rem; line-height: 1.7; }
+.detalle-fecha { font-size: .72rem; color: var(--rute-muted); line-height: 1.6; margin-top: 8px; }
+.detalle-pendiente { padding: 15px 18px; border: var(--rute-border); border-radius: 20px; background: var(--rute-cream); font-size: .8rem; line-height: 1.6; margin-top: 18px; }
+.detalle-titulo { border: var(--rute-border); border-radius: 24px; padding: 18px 22px; margin: 24px 0; background: var(--rute-cream); }
+.detalle-titulo > summary { cursor: pointer; font-size: .9rem; }
+.detalle-titulo form { margin-top: 22px; }
+.detalle-titulo label { display: block; font-size: .8rem; margin-bottom: 10px; }
+.detalle-titulo input { display: block; width: 100%; max-width: 620px; min-width: 0; min-height: 44px; padding: 11px 16px; border: var(--rute-border); border-radius: 26px; background: white; color: inherit; font: inherit; }
+.detalle-titulo-acciones { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 18px; }
+.detalle-titulo-acciones .boton { font-size: .8rem; padding: 10px 18px; }
+.detalle-pie { display: flex; align-items: center; justify-content: space-between; gap: 18px; margin-top: 32px; border-top: var(--rute-border); padding-top: 22px; }
+.detalle-eliminar { border: 0; background: transparent; padding: 8px 0; color: var(--rute-danger); font: inherit; font-size: .8rem; text-decoration: underline; text-underline-offset: 3px; }
+.detalle-viaje button:disabled { opacity: .5; cursor: not-allowed; }
+@media (max-width: 600px) {
+ .detalle-barra .boton { flex: 1 1 180px; }
+ .detalle-titulo { padding: 18px; }
+ .detalle-titulo-acciones .boton { width: 100%; white-space: normal; }
+ .detalle-pie { flex-wrap: wrap; }
+}

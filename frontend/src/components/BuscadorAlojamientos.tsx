@@ -86,7 +86,7 @@ export function BuscadorAlojamientos({
       } catch (error) {
         if (!vigente) return
 
-        let mensaje = 'No se puede conectar con el backend.'
+        let mensaje = 'No hemos podido buscar alojamientos. Vuelve a intentarlo.'
 
         if (error instanceof Error && error.name === 'TimeoutError') {
           mensaje = 'La búsqueda está tardando demasiado. Inténtalo de nuevo.'

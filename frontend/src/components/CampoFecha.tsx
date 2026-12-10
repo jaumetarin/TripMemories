@@ -55,7 +55,10 @@ export function CampoFecha({
           }}
           onBlur={() => { if (valor) setTexto(null) }} />
         <button className="fecha-calendario" type="button" aria-label={`Abrir calendario: ${etiqueta.toLowerCase()}`}
-          onClick={() => calendario.current?.showPicker()}>
+          onClick={() => {
+            try { calendario.current?.showPicker() }
+            catch { document.getElementById(id)?.focus() }
+          }}>
           <Icon name="calendario" />
         </button>
         <input className="fecha-selector" ref={calendario} type="date" value={valor} min={fechaMinima}
