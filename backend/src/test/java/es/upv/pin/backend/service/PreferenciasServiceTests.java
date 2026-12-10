@@ -51,6 +51,19 @@ class PreferenciasServiceTests {
     }
 
     @Test
+    void bloqueaLaContradiccionAunqueElPrimerInteresSeaCompatible() {
+        PreferenciasDto entrada = preferencias(
+                List.of(ARTE_MUSEOS, NATURALEZA_PARQUES),
+                List.of(NATURALEZA_PARQUES), List.of());
+
+        String mensaje = assertThrows(IllegalArgumentException.class,
+                () -> servicio.validar(entrada)).getMessage();
+
+        assertTrue(mensaje.contains("Naturaleza y parques"));
+        assertTrue(mensaje.contains("Desmarca una de las dos opciones"));
+    }
+
+    @Test
     void eliminaDuplicadosDeLasTresListasYConservaElOrden() {
         PreferenciasDto entrada = preferencias(
                 List.of(NATURALEZA_PARQUES, GASTRONOMIA, NATURALEZA_PARQUES),
