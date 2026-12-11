@@ -2,6 +2,7 @@ package es.upv.pin.backend.controller;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
@@ -10,6 +11,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import es.upv.pin.backend.exception.PreferenciasExceptionHandler;
 import es.upv.pin.backend.service.PreferenciasService;
 
+import static org.hamcrest.Matchers.contains;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -38,10 +40,10 @@ class PreferenciasControllerTests {
                  "categoriasExcluidas":["ARTE_MUSEOS","ARTE_MUSEOS"],
                  "subcategoriasExcluidas":["COMIDA_RAPIDA","SENDERISMO","COMIDA_RAPIDA"]}
                 """)))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.intereses.length()").value(2))
-                .andExpect(jsonPath("$.intereses[0]").value("GASTRONOMIA"))
-                .andExpect(jsonPath("$.categoriasExcluidas.length()").value(1))
-                .andExpect(jsonPath("$.subcategoriasExcluidas.length()").value(2));
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.intereses").value(contains("GASTRONOMIA", "NATURALEZA_PARQUES")))
+                .andExpect(jsonPath("$.categoriasExcluidas").value(contains("ARTE_MUSEOS")))
+                .andExpect(jsonPath("$.subcategoriasExcluidas").value(contains("COMIDA_RAPIDA", "SENDERISMO")));
     }
 
     @ParameterizedTest
@@ -78,6 +80,19 @@ class PreferenciasControllerTests {
     void rechazaPreferenciasIncompletasYElementosNulos(String cuerpo) throws Exception {
         mvc.perform(post("/api/itinerarios/validar-preferencias").contentType(MediaType.APPLICATION_JSON).content(conGastoDistancia(cuerpo)))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.mensaje").isNotEmpty());
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+        {"intereses":["ARTE_MUSEOS",null],"categoriasExcluidas":[],"subcategoriasExcluidas":[]} | La lista de intereses no puede contener valores nulos.
+        {"intereses":[],"categoriasExcluidas":["ARTE_MUSEOS",null],"subcategoriasExcluidas":[]} | La lista de categorías excluidas no puede contener valores nulos.
+        {"intereses":[],"categoriasExcluidas":[],"subcategoriasExcluidas":["GALERIAS_ARTE",null]} | La lista de subcategorías excluidas no puede contener valores nulos.
+        """)
+    void rechazaElementosNulosDespuesDeUnValorValido(String cuerpo, String mensajeEsperado) throws Exception {
+        mvc.perform(post("/api/itinerarios/validar-preferencias").contentType(MediaType.APPLICATION_JSON)
+                        .content(conGastoDistancia(cuerpo)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.mensaje").value(mensajeEsperado));
     }
 
     @ParameterizedTest
