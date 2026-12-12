@@ -133,6 +133,30 @@ export async function obtenerVersionViaje(
   return datos
 }
 
+export async function activarVersionViaje(
+  viaje: ResumenViaje,
+  versionId: string,
+  signal: AbortSignal
+): Promise<ViajeActualizado> {
+  const datos = await solicitar(
+    '/' + encodeURIComponent(viaje.id)
+      + '/versiones/' + encodeURIComponent(versionId)
+      + '/activar',
+    signal,
+    { revision: viaje.revision }
+  )
+
+  const actualizado = leerActualizacion(datos)
+
+  if (actualizado.id !== viaje.id) {
+    throw new Error(
+      'No se ha podido confirmar la activación. Recarga el viaje antes de reintentar.'
+    )
+  }
+
+  return actualizado
+}
+
 export async function guardarViaje(generacionId: string, titulo: string, signal: AbortSignal): Promise<{ id: string }> {
   const datos = await solicitar('/desde-generacion/' + encodeURIComponent(generacionId), signal, { titulo })
   if (!objeto(datos) || !identificador(datos.id)) throw new Error('No se ha podido confirmar el guardado. Comprueba Mis viajes antes de reintentar.')

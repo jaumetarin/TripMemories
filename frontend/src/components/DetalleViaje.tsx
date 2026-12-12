@@ -1,6 +1,9 @@
 import { useRef, useState } from 'react'
 import type { SubmitEvent } from 'react'
-import type { ViajeGuardado } from '../viajes'
+import type {
+  ResumenVersionItinerario,
+  ViajeGuardado,
+} from '../viajes'
 import ItinerarioPorDias from './ItinerarioPorDias'
 import { CandidatosLugares } from './CandidatosLugares'
 import { HistorialVersiones } from './HistorialVersiones'
@@ -13,6 +16,7 @@ type Props = {
   onTitulo: (titulo: string) => void; onGuardarTitulo: (evento: SubmitEvent<HTMLFormElement>) => void
   onVolver: () => void; onAlbum: () => void; onConfiguracion: () => void
   onActividades: () => void; onEliminar: () => void; onRecargar: () => void
+  onActivarVersion?: (version: ResumenVersionItinerario) => Promise<boolean>
 }
 
 export function DetalleViaje(p: Props) {
@@ -29,13 +33,29 @@ export function DetalleViaje(p: Props) {
     requestAnimationFrame(() => botonHistorial.current?.focus())
   }
 
+  async function activarVersionSeleccionada(
+    version: ResumenVersionItinerario
+  ) {
+    const activar = p.onActivarVersion
+
+    if (!activar || p.ocupado) return
+
+    const activado = await activar(version)
+
+    if (activado) cerrarHistorial()
+  }
+
   if (historialAbierto) {
     return versionConsultada
       ? <ConsultaVersionItinerario
           key={`${p.viaje.resumen.id}:${versionConsultada}`}
           viajeId={p.viaje.resumen.id}
           versionId={versionConsultada}
+          ocupado={p.ocupado}
           onVolver={() => setVersionConsultada(null)}
+          onActivar={p.onActivarVersion
+            ? version => void activarVersionSeleccionada(version)
+            : undefined}
         />
       : <HistorialVersiones
           key={p.viaje.resumen.id}
