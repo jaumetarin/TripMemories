@@ -495,6 +495,82 @@ class EdicionItinerarioIntegrationTests extends PostgresTest {
         return json.readValue(resultado.getResponse().getContentAsString(), TrazadosDiaDto.class);
     }
 
+    @Test
+    void consultaTrazadosDeVersionAnteriorSinModificarLaActual() throws Exception {
+        geometriaDisponible();
+
+        var originales = trazados(
+                "/api/viajes/" + viaje + "/trazados",
+                1
+        );
+        UUID versionOriginal = consultas.listarVersiones(
+                usuario,
+                viaje
+        ).getFirst().id();
+
+        escritura.actualizar(
+                usuario,
+                viaje,
+                new ActualizarViajeDto("Viaje actualizado", 1L),
+                config,
+                plan
+        );
+
+        var actual = abrir();
+        assertTrue(actual.itinerario().trazados().isEmpty());
+
+        clearInvocations(cliente);
+
+        var respuesta = mvc.perform(
+                        get("/api/viajes/" + viaje
+                                + "/versiones/" + versionOriginal
+                                + "/trazados")
+                                .param("dia", fecha.toString())
+                                .session(sesion))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andReturn();
+
+        var historicos = json.readValue(
+                respuesta.getResponse().getContentAsString(),
+                TrazadosDiaDto.class
+        );
+
+        assertEquals(2, historicos.tramos().size());
+        assertEquals(originales, historicos);
+        assertEquals(actual, abrir());
+        assertEquals(2, versiones());
+        verifyNoInteractions(cliente);
+    }
+
+    @Test
+    void trazadosDeVersionRequierenSesionYPropietario() throws Exception {
+        UUID versionId = consultas.listarVersiones(
+                usuario,
+                viaje
+        ).getFirst().id();
+        String ruta = "/api/viajes/" + viaje
+                + "/versiones/" + versionId + "/trazados";
+        var anterior = abrir();
+
+        mvc.perform(get(ruta)
+                        .param("dia", fecha.toString()))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.codigo").value("SESION_REQUERIDA"));
+
+        var otraSesion = entrar(crearUsuario() + "@example.test");
+
+        mvc.perform(get(ruta)
+                        .param("dia", fecha.toString())
+                        .session(otraSesion))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.codigo").value("VIAJE_NO_ENCONTRADO"));
+
+        assertEquals(anterior, abrir());
+        assertEquals(1, versiones());
+        verifyNoInteractions(cliente);
+    }
+
     @Test void guardaTrazadosYLosRecuperaEnOtraSesionSinCambiarLaRevisionNiElPlan() throws Exception {
         geometriaDisponible();
         var antes = abrir();

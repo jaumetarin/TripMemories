@@ -61,6 +61,38 @@ public class TrazadosService {
         return new TrazadosDiaDto(fecha, List.copyOf(resultado), reintentarDesde);
     }
 
+    public TrazadosDiaDto obtenerGuardados(
+            ConfiguracionItinerarioDto configuracion,
+            ItinerarioGeneradoDto itinerario,
+            LocalDate fecha
+    ) {
+        var resultado = new ArrayList<TramoDto>();
+
+        for (var tramo : TramosPlan.delDia(configuracion, itinerario, fecha)) {
+            String estado;
+            GeometriaTramoDto geometria = null;
+
+            if (!utilizable(tramo)) {
+                estado = "COORDENADAS_AUSENTES";
+            } else if (mismoPunto(tramo)) {
+                estado = "MISMO_PUNTO";
+            } else {
+                geometria = itinerario.trazados().get(tramo.clave());
+                estado = geometria == null ? "NO_DISPONIBLE" : "DISPONIBLE";
+            }
+
+            resultado.add(new TramoDto(
+                    tramo.clave(),
+                    tramo.origenId(),
+                    tramo.destinoId(),
+                    estado,
+                    geometria
+            ));
+        }
+
+        return new TrazadosDiaDto(fecha, List.copyOf(resultado));
+    }
+
     public static Map<String, GeometriaTramoDto> disponibles(TrazadosDiaDto datos) {
         Map<String, GeometriaTramoDto> resultado = new LinkedHashMap<>();
         datos.tramos().stream().filter(t -> "DISPONIBLE".equals(t.estado()) && t.geometria() != null)

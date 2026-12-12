@@ -193,9 +193,10 @@ Las consultas y actualizaciones filtran por el usuario del backend. Un viaje aje
 y uno inexistente responden igual con 404. Cada actualización comprueba la revisión
 esperada e incrementa su valor: dos ediciones concurrentes no se sobrescriben y la
 desactualizada recibe 409. Se conserva la versión anterior del itinerario y sus
-actividades; no se ofrece todavía una pantalla de historial. Cualquier fallo durante
-la escritura revierte toda la operación. La interfaz conserva los cambios pendientes
-y solo muestra éxito tras recibir la confirmación del servidor.
+actividades. Desde el detalle del viaje se puede consultar el historial de versiones
+implementado en UT35. Cualquier fallo durante la escritura revierte toda la operación.
+La interfaz conserva los cambios pendientes y solo muestra éxito tras recibir la
+confirmación del servidor.
 
 Flyway aplica `V3__persistencia_viajes.sql` y `V4__ampliar_nombre_destino.sql` al
 arrancar el backend. No se modifican las migraciones anteriores. Los itinerarios
@@ -1895,3 +1896,39 @@ paralelas conservan la identidad de la cuenta para aplicar el mismo contador.
 Las rutas auxiliares mantienen además un límite independiente de 1200 peticiones
 por hora y cuenta para proteger el servidor, también cuando usan caché. Estos
 contadores no modifican las generaciones incluidas en Free o Premium.
+
+## UT35: historial y consulta de versiones
+
+En **Mis viajes → Abrir itinerario → Historial de versiones** se muestran las
+versiones guardadas, ordenadas de más reciente a más antigua. Cada una tiene
+un número y una etiqueta que identifica si es la actual o una anterior.
+
+**Consultar versión** abre su configuración e itinerario en modo de solo lectura.
+Consultar una versión no la activa, no modifica el viaje y no genera actividades
+ni rutas nuevas. La activación de una versión anterior corresponde a UT36.
+
+El mapa consulta exclusivamente los trazados almacenados en esa versión.
+Si faltan geometrías, muestra un aviso y mantiene disponible la lista del
+itinerario. Si la petición falla temporalmente, permite reintentar su lectura.
+
+Endpoints protegidos por sesión y comprobación de propietario:
+
+- `GET /api/viajes/{viajeId}/versiones`: lista las versiones del viaje.
+- `GET /api/viajes/{viajeId}/versiones/{versionId}`: recupera una versión.
+- `GET /api/viajes/{viajeId}/versiones/{versionId}/trazados?dia=AAAA-MM-DD`:
+  devuelve los trazados guardados para ese día.
+
+Las respuestas correctas utilizan `Cache-Control: no-store`. Sin sesión se
+devuelve 401. Un viaje o versión ajenos o inexistentes devuelven 404. Una versión
+con un formato de almacenamiento incompatible devuelve 409 sin modificar los datos.
+
+Se reutilizan las versiones y actividades persistidas en PostgreSQL.
+Esta UT no requiere nuevas migraciones ni variables de entorno.
+
+Las pruebas del backend cubren el orden del historial, los permisos, la consulta
+de versiones anteriores, los formatos incompatibles y la conservación del viaje
+activo. También comprueban que leer trazados históricos no llama a OpenRouteService.
+
+Las pruebas de navegador cubren la navegación por el historial, el regreso al
+viaje actual, los errores con reintento y el mapa de la versión consultada.
+Se ejecutan en Firefox, escritorio y móvil con respuestas simuladas.

@@ -1,8 +1,10 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { SubmitEvent } from 'react'
 import type { ViajeGuardado } from '../viajes'
 import ItinerarioPorDias from './ItinerarioPorDias'
 import { CandidatosLugares } from './CandidatosLugares'
+import { HistorialVersiones } from './HistorialVersiones'
+import { ConsultaVersionItinerario } from './ConsultaVersionItinerario'
 import '../pages/ResultadoItinerario.css'
 import './DetalleViaje.css'
 
@@ -15,18 +17,52 @@ type Props = {
 
 export function DetalleViaje(p: Props) {
   const [vista, setVista] = useState<'plan' | 'candidatos'>('plan')
+  const [historialAbierto, setHistorialAbierto] = useState(false)
+  const [versionConsultada, setVersionConsultada] = useState<string | null>(null)
+  const botonHistorial = useRef<HTMLButtonElement>(null)
   const pendiente = p.titulo.trim() !== p.viaje.resumen.titulo
   const programados = new Set(p.viaje.itinerario.dias.flatMap(d => d.bloques.flatMap(b => b.candidato ? [b.candidato.lugar.id] : [])))
+
+  function cerrarHistorial() {
+    setVersionConsultada(null)
+    setHistorialAbierto(false)
+    requestAnimationFrame(() => botonHistorial.current?.focus())
+  }
+
+  if (historialAbierto) {
+    return versionConsultada
+      ? <ConsultaVersionItinerario
+          key={`${p.viaje.resumen.id}:${versionConsultada}`}
+          viajeId={p.viaje.resumen.id}
+          versionId={versionConsultada}
+          onVolver={() => setVersionConsultada(null)}
+        />
+      : <HistorialVersiones
+          key={p.viaje.resumen.id}
+          viajeId={p.viaje.resumen.id}
+          onConsultar={version => setVersionConsultada(version.id)}
+          onCerrar={cerrarHistorial}
+        />
+  }
+
   return <div className="resultado-itinerario detalle-viaje">
     <button className="detalle-volver" type="button" disabled={p.ocupado} onClick={p.onVolver}>← Volver a Mis viajes</button>
     <div className="detalle-barra" aria-label="Acciones del viaje">
       <button className="boton boton-secundario" type="button" disabled={p.ocupado} onClick={p.onAlbum}>Ver álbum y añadir fotos</button>
       <button className="boton boton-secundario" type="button" disabled={p.ocupado || pendiente} onClick={p.onConfiguracion}>Editar configuración</button>
       <button className="boton boton-acento" type="button" disabled={p.ocupado || pendiente} onClick={p.onActividades}>Editar actividades</button>
+      <button ref={botonHistorial} className="boton boton-secundario"
+        type="button" disabled={p.ocupado || pendiente}
+        onClick={() => {
+          setVersionConsultada(null)
+          setHistorialAbierto(true)
+        }}>
+        Historial de versiones
+      </button>
     </div>
     <p className="detalle-guardado">Guardado en tu cuenta. Consultarlo no consume una generación.</p>
     <p className="detalle-fecha">Último guardado: {new Intl.DateTimeFormat('es-ES', {dateStyle:'medium',timeStyle:'short',timeZone:'Europe/Madrid'}).format(new Date(p.viaje.resumen.actualizadoEn))}</p>
-    {pendiente && <p className="detalle-pendiente" role="status">Guarda o descarta el título pendiente antes de editar la configuración o las actividades.</p>}
+    {pendiente && <p className="detalle-pendiente" role="status">Guarda o descarta el título pendiente antes de editar la configuración, las actividades o consultar el historial.</p>}
     <details className="detalle-titulo"><summary>Cambiar título del viaje</summary>
       <form onSubmit={p.onGuardarTitulo} aria-busy={p.guardando}>
         <label htmlFor="editar-titulo-viaje">Título del viaje</label>
