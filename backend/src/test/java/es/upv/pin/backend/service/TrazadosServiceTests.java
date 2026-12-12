@@ -145,4 +145,51 @@ class TrazadosServiceTests {
         assertFalse(resultado.reintentarDesde().isBefore(antes.plusSeconds(90)));
         assertEquals(1,TrazadosService.disponibles(resultado).size());
     }
+
+    @Test
+    void consultaGuardadaDevuelveElTrazadoExistenteSinLlamarAlProveedor() {
+        var base = plan(39.471);
+        var primero = TramosPlan.delDia(config, base, fecha).getFirst();
+        var geometriaGuardada = geometria(
+                primero.origen(),
+                primero.destino()
+        );
+        var guardado = base.conTrazados(
+                Map.of(primero.clave(), geometriaGuardada)
+        );
+
+        var resultado = servicio.obtenerGuardados(config, guardado, fecha);
+
+        assertEquals(fecha, resultado.dia());
+        assertEquals(
+                List.of("DISPONIBLE", "NO_DISPONIBLE", "NO_DISPONIBLE"),
+                resultado.tramos().stream()
+                        .map(TrazadosDiaDto.TramoDto::estado)
+                        .toList()
+        );
+        assertEquals(primero.clave(), resultado.tramos().getFirst().clave());
+        assertEquals(
+                geometriaGuardada,
+                resultado.tramos().getFirst().geometria()
+        );
+        assertNull(resultado.tramos().get(1).geometria());
+        assertNull(resultado.tramos().get(2).geometria());
+        assertNull(resultado.reintentarDesde());
+        verifyNoInteractions(cliente);
+    }
+
+    @Test
+    void consultaSinTrazadosGuardadosNoLosGeneraNiLlamaAlProveedor() {
+        var base = plan(39.471);
+
+        var resultado = servicio.obtenerGuardados(config, base, fecha);
+
+        assertEquals(3, resultado.tramos().size());
+        assertTrue(resultado.tramos().stream()
+                .allMatch(tramo -> "NO_DISPONIBLE".equals(tramo.estado())));
+        assertTrue(resultado.tramos().stream()
+                .allMatch(tramo -> tramo.geometria() == null));
+        assertNull(resultado.reintentarDesde());
+        verifyNoInteractions(cliente);
+    }
 }

@@ -5,6 +5,7 @@ import { peticionApi } from './sesion'
 export type OrigenTrazados = { tipo: 'generacion'; id: string }
   | { tipo: 'viaje'; id: string; revision: number }
   | { tipo: 'edicion'; id: string; revision: number; propuestaId: string }
+  | { tipo: 'version'; id: string; versionId: string }
 export interface TramoMapa {
   clave: string
   origenId: string
@@ -24,11 +25,36 @@ function esTramo(x: unknown): x is TramoMapa {
 }
 async function solicitar(origen: OrigenTrazados, dia: string, signal: AbortSignal): Promise<{ tramos: TramoMapa[]; reintentarDesde: string | null }> {
   const id = encodeURIComponent(origen.id)
-  const ruta = origen.tipo === 'generacion' ? `/api/itinerarios/${id}/trazados`
-    : origen.tipo === 'viaje' ? `/api/viajes/${id}/trazados`
-    : `/api/viajes/${id}/edicion/${encodeURIComponent(origen.propuestaId)}/trazados`
-  const respuesta = await peticionApi(ruta, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify({ dia, ...(origen.tipo === 'generacion' ? {} : { revision: origen.revision }) }),
+
+  const ruta = origen.tipo === 'generacion'
+    ? `/api/itinerarios/${id}/trazados`
+    : origen.tipo === 'viaje'
+      ? `/api/viajes/${id}/trazados`
+      : origen.tipo === 'version'
+        ? `/api/viajes/${id}/versiones/${encodeURIComponent(origen.versionId)}/trazados?dia=${encodeURIComponent(dia)}`
+        : `/api/viajes/${id}/edicion/${encodeURIComponent(origen.propuestaId)}/trazados`
+
+  const opciones: RequestInit = origen.tipo === 'version'
+    ? {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+      }
+    : {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({
+          dia,
+          ...(origen.tipo === 'generacion'
+            ? {}
+            : { revision: origen.revision }),
+        }),
+      }
+
+  const respuesta = await peticionApi(ruta, {
+    ...opciones,
     signal: AbortSignal.any([signal, AbortSignal.timeout(25000)]),
   })
   const datos: unknown = await respuesta.json().catch(() => null)
