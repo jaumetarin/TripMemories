@@ -6,7 +6,9 @@ import es.upv.pin.backend.model.UsuarioAutenticado;
 import es.upv.pin.backend.service.*;
 import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
+import java.time.LocalDate;
 import java.util.UUID;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -44,6 +46,29 @@ public class TrazadosController {
         if (plan.resumen().revision() != revision) throw new RevisionViajeException();
         var resultado = trazados.obtener(plan.configuracion(), plan.itinerario(), entrada.dia(), sesion);
         escritura.conservarTrazados(usuario.getId(), viajeId, revision, TrazadosService.disponibles(resultado));
+        return respuesta(resultado);
+    }
+
+    @GetMapping("/viajes/{viajeId}/versiones/{versionId}/trazados")
+    public ResponseEntity<TrazadosDiaDto> versionGuardada(
+            @PathVariable("viajeId") UUID viajeId,
+            @PathVariable("versionId") UUID versionId,
+            @RequestParam("dia")
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dia,
+            @AuthenticationPrincipal UsuarioAutenticado usuario
+    ) {
+        var version = consultas.recuperarVersion(
+                usuario.getId(),
+                viajeId,
+                versionId
+        );
+
+        var resultado = trazados.obtenerGuardados(
+                version.configuracion(),
+                version.itinerario(),
+                dia
+        );
+
         return respuesta(resultado);
     }
 

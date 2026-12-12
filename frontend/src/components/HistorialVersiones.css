@@ -1,0 +1,75 @@
+.historial-versiones {
+  min-width: 0;
+  margin-top: 24px;
+}
+
+.historial-versiones > h2 {
+  margin: 24px 0 12px;
+  font-size: clamp(1.4rem, 3vw, 2rem);
+  overflow-wrap: anywhere;
+}
+
+.historial-versiones > p {
+  margin: 12px 0;
+  line-height: 1.6;
+}
+
+.historial-versiones > .boton {
+  max-width: 100%;
+  margin: 8px 8px 8px 0;
+  white-space: normal;
+}
+
+.historial-versiones-lista {
+  display: grid;
+  gap: 16px;
+  margin: 24px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.historial-versiones-lista > li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  min-width: 0;
+  padding: 20px 24px;
+  border: var(--rute-border);
+  border-radius: var(--rute-radius-card);
+  background: var(--rute-cream);
+}
+
+.historial-versiones-lista h3 {
+  margin: 0 0 8px;
+  font-size: 1rem;
+}
+
+.historial-versiones-lista span,
+.consulta-version-estado {
+  display: inline-block;
+  width: fit-content;
+  padding: 5px 12px;
+  border: var(--rute-border);
+  border-radius: var(--rute-radius-pill);
+  background: var(--rute-paper);
+  font-size: var(--rute-text-small);
+}
+
+.consulta-version > .resultado-itinerario {
+  min-width: 0;
+  margin-top: 24px;
+}
+
+@media (max-width: 600px) {
+  .historial-versiones-lista > li {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 18px;
+  }
+
+  .historial-versiones-lista .boton,
+  .historial-versiones > .boton {
+    width: 100%;
+  }
+}

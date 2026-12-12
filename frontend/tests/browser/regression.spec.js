@@ -434,3 +434,347 @@ test('login tardío: actualiza la sesión sin cambiar la pantalla elegida',async
   await expect(page.locator('.inicio-foto-principal')).toBeVisible()
   await expect(page.getByRole('heading',{name:'Mi perfil',exact:true})).toHaveCount(0)
 })
+
+test('historial: consultar una versión anterior conserva el viaje activo', async ({ page }) => {
+  const versionActualId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+  const versionAnteriorId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+  const actual = {
+    ...structuredClone(trip),
+    resumen: { ...summary, revision: 2 },
+  }
+  const anterior = structuredClone(itinerary)
+  anterior.dias[0].bloques[0].candidato.lugar.nombre = 'Visita de la versión anterior'
+
+  const escrituras = []
+  page.on('request', request => {
+    const ruta = new URL(request.url()).pathname
+    if (ruta.startsWith('/api/viajes/')
+      && request.method() !== 'GET'
+      && !ruta.endsWith('/trazados')) {
+      escrituras.push(ruta)
+    }
+    if (ruta === '/api/itinerarios/generar') escrituras.push(ruta)
+  })
+
+  await page.route('**/api/viajes', route =>
+    route.fulfill({ json: [actual.resumen] }))
+
+  await page.route(`**/api/viajes/${id}`, route =>
+    route.fulfill({ json: actual }))
+
+  await page.route(`**/api/viajes/${id}/trazados`, route =>
+    route.fulfill({
+      json: { dia: itinerary.dias[0].fecha, tramos: [], reintentarDesde: null },
+    }))
+
+  await page.route(`**/api/viajes/${id}/versiones`, route =>
+    route.fulfill({
+      json: [
+        { id: versionActualId, version: 2, actual: true },
+        { id: versionAnteriorId, version: 1, actual: false },
+      ],
+    }))
+
+  await page.route(`**/api/viajes/${id}/versiones/${versionAnteriorId}`, route =>
+    route.fulfill({
+      json: {
+        viajeId: id,
+        resumen: { id: versionAnteriorId, version: 1, actual: false },
+        configuracion: config,
+        itinerario: anterior,
+      },
+    }))
+
+  const consultasTrazados = []
+
+  await page.route(
+    `**/api/viajes/${id}/versiones/${versionAnteriorId}/trazados?*`,
+    route => {
+      const peticion = route.request()
+      const url = new URL(peticion.url())
+
+      consultasTrazados.push({
+        metodo: peticion.method(),
+        dia: url.searchParams.get('dia'),
+      })
+
+      return route.fulfill({
+        json: {
+          dia: anterior.dias[0].fecha,
+          tramos: [{
+            clave: 'tramo-historico-sin-geometria',
+            origenId: 'referencia:inicio',
+            destinoId: 'lugar-1',
+            estado: 'NO_DISPONIBLE',
+            geometria: null,
+          }],
+          reintentarDesde: null,
+        },
+      })
+    }
+  )
+
+  await open(page, 'viajes')
+  await page.getByRole('button', {
+    name: 'Abrir itinerario: Valencia de prueba',
+    exact: true,
+  }).click()
+
+  await page.getByRole('button', {
+    name: 'Historial de versiones',
+    exact: true,
+  }).click()
+
+  await expect(page.getByRole('heading', {
+    name: 'Historial de versiones',
+    exact: true,
+  })).toBeVisible()
+
+  await expect(page.locator('.historial-versiones-lista > li').first())
+    .toContainText('Versión 2')
+
+  await page.getByRole('button', {
+    name: 'Consultar versión 1',
+    exact: true,
+  }).click()
+
+  await expect(page.getByRole('heading', {
+    name: 'Versión 1',
+    exact: true,
+  })).toBeVisible()
+
+  await expect(page.getByText('Versión anterior', { exact: true }))
+    .toBeVisible()
+
+  await expect(page.getByRole('button', {
+    name: 'Visita 1: Visita de la versión anterior. Ver en el mapa',
+    exact: true,
+  })).toBeVisible()
+
+  await expect(page.getByRole('button', {
+    name: 'Editar actividades',
+    exact: true,
+  })).toHaveCount(0)
+
+  const botonMapa = page.getByRole('button', {
+    name: 'Mapa',
+    exact: true,
+  })
+
+  if (await botonMapa.isVisible()) await botonMapa.click()
+
+  await page.locator('.itinerario-mapa-panel').scrollIntoViewIfNeeded()
+
+  await expect(page.getByText(
+    'Esta versión no tiene trazados guardados para algunos tramos. La lista del itinerario sigue disponible.',
+    { exact: true }
+  )).toBeVisible()
+
+  await expect(page.getByRole('button', {
+    name: 'Reintentar trazados',
+    exact: true,
+  })).toHaveCount(0)
+
+  expect(consultasTrazados.length).toBeGreaterThan(0)
+  expect(consultasTrazados.every(consulta =>
+    consulta.metodo === 'GET'
+    && consulta.dia === anterior.dias[0].fecha
+  )).toBe(true)
+
+  await page.getByRole('button', {
+    name: '← Volver al historial',
+    exact: true,
+  }).click()
+
+  await expect(page.getByRole('button', {
+    name: 'Consultar versión 2',
+    exact: true,
+  })).toBeVisible()
+
+  await page.getByRole('button', {
+    name: '← Volver al viaje actual',
+    exact: true,
+  }).click()
+
+  await expect(page.getByRole('button', {
+    name: 'Historial de versiones',
+    exact: true,
+  })).toBeFocused()
+
+  await expect(page.getByRole('button', {
+    name: 'Visita 1: Visita 1. Ver en el mapa',
+    exact: true,
+  })).toBeVisible()
+
+  expect(escrituras).toEqual([])
+})
+
+test('historial: permite reintentar el listado y la consulta de una versión', async ({ page }) => {
+  const versionId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
+  let intentosListado = 0
+  let intentosDetalle = 0
+
+  await page.route('**/api/viajes', route =>
+    route.fulfill({ json: [summary] }))
+
+  await page.route(`**/api/viajes/${id}`, route =>
+    route.fulfill({ json: trip }))
+
+  await page.route(`**/api/viajes/${id}/trazados`, route =>
+    route.fulfill({
+      json: { dia: itinerary.dias[0].fecha, tramos: [], reintentarDesde: null },
+    }))
+
+  await page.route(`**/api/viajes/${id}/versiones`, route => {
+    intentosListado++
+
+    return route.fulfill(intentosListado === 1
+      ? {
+          status: 503,
+          json: { mensaje: 'Fallo temporal del historial de prueba.' },
+        }
+      : {
+          json: [{ id: versionId, version: 1, actual: true }],
+        })
+  })
+
+  await page.route(`**/api/viajes/${id}/versiones/${versionId}`, route => {
+    intentosDetalle++
+
+    return route.fulfill(intentosDetalle === 1
+      ? {
+          status: 503,
+          json: { mensaje: 'Fallo temporal de la versión de prueba.' },
+        }
+      : {
+          json: {
+            viajeId: id,
+            resumen: { id: versionId, version: 1, actual: true },
+            configuracion: config,
+            itinerario: itinerary,
+          },
+        })
+  })
+
+  const peticionesTrazados = []
+
+  await page.route(
+    `**/api/viajes/${id}/versiones/${versionId}/trazados?*`,
+    route => {
+      peticionesTrazados.push(route.request().method())
+
+      return route.fulfill(peticionesTrazados.length === 1
+        ? {
+            status: 503,
+            json: { mensaje: 'Fallo temporal de los trazados de prueba.' },
+          }
+        : {
+            json: {
+              dia: itinerary.dias[0].fecha,
+              tramos: [{
+                clave: 'tramo-historico-disponible',
+                origenId: 'referencia:inicio',
+                destinoId: 'lugar-1',
+                estado: 'DISPONIBLE',
+                geometria: {
+                  coordenadas: [
+                    [-0.377, 39.47],
+                    [-0.377, 39.471],
+                  ],
+                  fuente: 'openrouteservice',
+                },
+              }],
+              reintentarDesde: null,
+            },
+          })
+    }
+  )
+
+  await open(page, 'viajes')
+  await page.getByRole('button', {
+    name: 'Abrir itinerario: Valencia de prueba',
+    exact: true,
+  }).click()
+
+  await page.getByRole('button', {
+    name: 'Historial de versiones',
+    exact: true,
+  }).click()
+
+  await expect(page.getByRole('alert'))
+    .toContainText('Fallo temporal del historial de prueba.')
+
+  await page.getByRole('button', {
+    name: 'Actualizar historial',
+    exact: true,
+  }).click()
+
+  await page.getByRole('button', {
+    name: 'Consultar versión 1',
+    exact: true,
+  }).click()
+
+  await expect(page.getByRole('alert'))
+    .toContainText('Fallo temporal de la versión de prueba.')
+
+  await expect(page.getByRole('heading', {
+    name: 'Tu itinerario en Valencia',
+    exact: true,
+  })).toHaveCount(0)
+
+  await page.getByRole('button', {
+    name: 'Actualizar consulta',
+    exact: true,
+  }).click()
+
+  await expect(page.getByRole('heading', {
+    name: 'Versión 1',
+    exact: true,
+  })).toBeVisible()
+
+  await expect(page.getByRole('heading', {
+    name: 'Tu itinerario en Valencia',
+    exact: true,
+  })).toBeVisible()
+
+  await expect(page.getByRole('alert')).toHaveCount(0)
+
+  expect(intentosListado).toBe(2)
+  expect(intentosDetalle).toBe(2)
+
+  const botonMapa = page.getByRole('button', {
+    name: 'Mapa',
+    exact: true,
+  })
+
+  if (await botonMapa.isVisible()) await botonMapa.click()
+
+  await page.locator('.itinerario-mapa-panel').scrollIntoViewIfNeeded()
+
+  const avisoTrazados = page.getByText(
+    'No se ha podido cargar el recorrido. La lista sigue disponible.',
+    { exact: true }
+  )
+
+  await expect(avisoTrazados).toBeVisible()
+
+  await page.getByRole('button', {
+    name: 'Reintentar trazados',
+    exact: true,
+  }).click()
+
+  await expect(page.locator('.mapa-itinerario-lienzo')).toBeVisible()
+
+  await expect(page.locator(
+    '.leaflet-overlay-pane path.leaflet-interactive'
+  )).toHaveAttribute('d', /^M.+L/)
+
+  await expect(avisoTrazados).toHaveCount(0)
+
+  await expect(page.getByRole('button', {
+    name: 'Reintentar trazados',
+    exact: true,
+  })).toHaveCount(0)
+
+  expect(peticionesTrazados).toEqual(['GET', 'GET'])
+})

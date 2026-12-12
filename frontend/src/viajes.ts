@@ -18,6 +18,19 @@ export interface ViajeGuardado {
   itinerario: ItinerarioGenerado
   actividades: { id: string; dia: string; orden: number }[]
 }
+export interface ResumenVersionItinerario {
+  id: string
+  version: number
+  actual: boolean
+}
+
+export interface VersionItinerario {
+  viajeId: string
+  resumen: ResumenVersionItinerario
+  configuracion: ConfiguracionItinerario
+  itinerario: ItinerarioGenerado
+}
+
 export interface ViajeActualizado { id: string; revision: number }
 export interface DestinoGuardado { id: string; revision: number; titulo: string }
 export class ErrorViaje extends Error {
@@ -45,6 +58,23 @@ function esViaje(valor: unknown): valor is ViajeGuardado {
     && fecha.test(a.dia) && typeof a.orden === 'number' && Number.isInteger(a.orden) && a.orden > 0)
     && valor.actividades.length === valor.itinerario.dias.reduce((total, dia) => total + dia.bloques.length, 0)
 }
+function esResumenVersion(valor: unknown): valor is ResumenVersionItinerario {
+  return objeto(valor)
+    && identificador(valor.id)
+    && typeof valor.version === 'number'
+    && Number.isSafeInteger(valor.version)
+    && valor.version > 0
+    && typeof valor.actual === 'boolean'
+}
+
+function esVersionItinerario(valor: unknown): valor is VersionItinerario {
+  return objeto(valor)
+    && identificador(valor.viajeId)
+    && esResumenVersion(valor.resumen)
+    && esConfiguracionItinerario(valor.configuracion)
+    && esItinerarioGenerado(valor.itinerario)
+}
+
 async function solicitar(ruta: string, signal: AbortSignal, cuerpo?: unknown, metodo = 'POST'): Promise<unknown> {
   const respuesta = await peticionApi('/api/viajes' + ruta, {
     method: cuerpo === undefined ? 'GET' : metodo,
@@ -67,6 +97,42 @@ export async function obtenerViaje(id: string, signal: AbortSignal): Promise<Via
   if (!esViaje(datos)) throw new Error('El viaje recibido no es válido. No se han modificado tus datos guardados.')
   return datos
 }
+export async function listarVersionesViaje(
+  viajeId: string,
+  signal: AbortSignal
+): Promise<ResumenVersionItinerario[]> {
+  const datos = await solicitar(
+    '/' + encodeURIComponent(viajeId) + '/versiones',
+    signal
+  )
+
+  if (!Array.isArray(datos) || !datos.every(esResumenVersion)) {
+    throw new Error('El historial de versiones recibido no es válido.')
+  }
+
+  return datos
+}
+
+export async function obtenerVersionViaje(
+  viajeId: string,
+  versionId: string,
+  signal: AbortSignal
+): Promise<VersionItinerario> {
+  const datos = await solicitar(
+    '/' + encodeURIComponent(viajeId) + '/versiones/'
+      + encodeURIComponent(versionId),
+    signal
+  )
+
+  if (!esVersionItinerario(datos)
+    || datos.viajeId !== viajeId
+    || datos.resumen.id !== versionId) {
+    throw new Error('La versión recibida no corresponde a la solicitada o no es válida.')
+  }
+
+  return datos
+}
+
 export async function guardarViaje(generacionId: string, titulo: string, signal: AbortSignal): Promise<{ id: string }> {
   const datos = await solicitar('/desde-generacion/' + encodeURIComponent(generacionId), signal, { titulo })
   if (!objeto(datos) || !identificador(datos.id)) throw new Error('No se ha podido confirmar el guardado. Comprueba Mis viajes antes de reintentar.')

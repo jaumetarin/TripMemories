@@ -5,8 +5,10 @@ import es.upv.pin.backend.dto.EliminarViajeDto;
 import es.upv.pin.backend.dto.ActualizarViajeDto;
 import es.upv.pin.backend.dto.ViajeActualizadoDto;
 import es.upv.pin.backend.dto.ResumenViajeDto;
+import es.upv.pin.backend.dto.ResumenVersionItinerarioDto;
 import es.upv.pin.backend.dto.ViajeCreadoDto;
 import es.upv.pin.backend.dto.ViajeGuardadoDto;
+import es.upv.pin.backend.dto.VersionItinerarioDto;
 import es.upv.pin.backend.model.UsuarioAutenticado;
 import es.upv.pin.backend.service.ConsultaViajeService;
 import es.upv.pin.backend.service.CatalogoLugaresService;
@@ -60,6 +62,38 @@ public class ViajeController {
             @AuthenticationPrincipal UsuarioAutenticado usuario
     ) {
         var resultado = consultas.listarPropios(usuario.getId());
+
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(resultado);
+    }
+
+    @GetMapping("/{viajeId}/versiones")
+    public ResponseEntity<List<ResumenVersionItinerarioDto>> listarVersiones(
+            @PathVariable("viajeId") UUID viajeId,
+            @AuthenticationPrincipal UsuarioAutenticado usuario
+    ) {
+        var resultado = consultas.listarVersiones(
+                usuario.getId(),
+                viajeId
+        );
+
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(resultado);
+    }
+
+    @GetMapping("/{viajeId}/versiones/{versionId}")
+    public ResponseEntity<VersionItinerarioDto> recuperarVersion(
+            @PathVariable("viajeId") UUID viajeId,
+            @PathVariable("versionId") UUID versionId,
+            @AuthenticationPrincipal UsuarioAutenticado usuario
+    ) {
+        var resultado = consultas.recuperarVersion(
+                usuario.getId(),
+                viajeId,
+                versionId
+        );
 
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())

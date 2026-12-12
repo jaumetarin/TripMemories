@@ -2,6 +2,7 @@ package es.upv.pin.backend.repository;
 
 import es.upv.pin.backend.dto.BloqueItinerarioDto;
 import es.upv.pin.backend.dto.ResumenViajeDto;
+import es.upv.pin.backend.dto.ResumenVersionItinerarioDto;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Types;
@@ -39,6 +40,30 @@ public class ViajeRepository {
                 .list();
     }
 
+    public List<ResumenVersionItinerarioDto> listarVersionesPropias(
+            UUID usuarioId,
+            UUID viajeId
+    ) {
+        return jdbc.sql("""
+                SELECT i.id, i.version, i.es_actual
+                FROM itinerario i
+                JOIN viaje v ON v.id = i.viaje_id
+                WHERE v.id = :viajeId
+                    AND v.usuario_id = :usuarioId
+                    AND v.eliminado_en IS NULL
+                    AND NOT v.eliminando_recuerdos
+                ORDER BY i.version DESC
+                """)
+                .param("usuarioId", usuarioId)
+                .param("viajeId", viajeId)
+                .query((rs, numeroFila) -> new ResumenVersionItinerarioDto(
+                        rs.getObject("id", UUID.class),
+                        rs.getInt("version"),
+                        rs.getBoolean("es_actual")
+                ))
+                .list();
+    }
+
     public Optional<CabeceraGuardada> buscarPropio(
             UUID usuarioId,
             UUID viajeId
@@ -69,6 +94,80 @@ public class ViajeRepository {
                         rs.getString("datos_generacion")
                 ))
                 .optional();
+    }
+
+    public Optional<VersionGuardada> buscarVersionPropia(
+            UUID usuarioId,
+            UUID viajeId,
+            UUID versionId
+    ) {
+        return jdbc.sql("""
+                SELECT v.id, v.titulo, v.destino,
+                       v.fecha_inicio, v.fecha_fin,
+                       v.actualizado_en, v.revision, v.eliminando_recuerdos,
+                       i.id AS itinerario_id,
+                       i.version, i.es_actual, i.formato,
+                       i.configuracion, i.datos_generacion
+                FROM itinerario i
+                JOIN viaje v ON v.id = i.viaje_id
+                WHERE i.id = :versionId
+                    AND v.id = :viajeId
+                    AND v.usuario_id = :usuarioId
+                    AND v.eliminado_en IS NULL
+                    AND NOT v.eliminando_recuerdos
+                """)
+                .param("usuarioId", usuarioId)
+                .param("viajeId", viajeId)
+                .param("versionId", versionId)
+                .query((rs, numeroFila) -> new VersionGuardada(
+                        new ResumenVersionItinerarioDto(
+                                rs.getObject("itinerario_id", UUID.class),
+                                rs.getInt("version"),
+                                rs.getBoolean("es_actual")
+                        ),
+                        new CabeceraGuardada(
+                                leerResumen(rs),
+                                rs.getObject("itinerario_id", UUID.class),
+                                rs.getObject("formato", Integer.class),
+                                rs.getString("configuracion"),
+                                rs.getString("datos_generacion")
+                        )
+                ))
+                .optional();
+    }
+
+    public List<ActividadGuardada> listarActividadesDeVersionPropia(
+            UUID usuarioId,
+            UUID viajeId,
+            UUID versionId
+    ) {
+        return jdbc.sql("""
+                SELECT a.id, a.dia, a.orden,
+                       a.hora_aproximada,
+                       a.fin, a.tipo, a.detalle
+                FROM actividad a
+                JOIN itinerario i ON i.id = a.itinerario_id
+                JOIN viaje v ON v.id = i.viaje_id
+                WHERE i.id = :versionId
+                    AND v.id = :viajeId
+                    AND v.usuario_id = :usuarioId
+                    AND v.eliminado_en IS NULL
+                    AND NOT v.eliminando_recuerdos
+                ORDER BY a.dia, a.orden
+                """)
+                .param("usuarioId", usuarioId)
+                .param("viajeId", viajeId)
+                .param("versionId", versionId)
+                .query((rs, numeroFila) -> new ActividadGuardada(
+                        rs.getObject("id", UUID.class),
+                        rs.getObject("dia", LocalDate.class),
+                        rs.getInt("orden"),
+                        rs.getObject("hora_aproximada", LocalTime.class),
+                        rs.getObject("fin", LocalDateTime.class),
+                        rs.getString("tipo"),
+                        rs.getString("detalle")
+                ))
+                .list();
     }
 
     public List<ActividadGuardada> listarActividadesPropias(
@@ -333,6 +432,11 @@ public class ViajeRepository {
                 rs.getLong("revision"), rs.getBoolean("eliminando_recuerdos")
         );
     }
+
+    public record VersionGuardada(
+            ResumenVersionItinerarioDto resumen,
+            CabeceraGuardada cabecera
+    ) {}
 
     public record CabeceraGuardada(
             ResumenViajeDto resumen,
