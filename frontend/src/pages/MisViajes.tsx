@@ -183,7 +183,7 @@ export function MisViajes({ onCrear, onEditar, onVerAlbum }: Props) {
   }
   if (viaje && relajando) return <VarianteRelajada viaje={viaje}
     onCerrar={() => setRelajando(false)}
-    onGuardado={() => { setRelajando(false); volver(); setMensaje('Variante relajada guardada como nueva versión. El itinerario original sigue en el historial de versiones.') }} />
+    onGuardado={() => { setRelajando(false); volver(); setMensaje('Versión más relajada guardada. La anterior sigue en el historial de versiones.') }} />
   if (viaje && editandoActividades) return <EditorActividades viaje={viaje}
     onCerrar={() => setEditandoActividades(false)}
     onGuardado={() => { setEditandoActividades(false); volver(); setMensaje('Cambios guardados. Ya puedes abrir el viaje actualizado.') }} />
