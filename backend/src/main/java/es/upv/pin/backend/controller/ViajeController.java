@@ -3,6 +3,7 @@ package es.upv.pin.backend.controller;
 import es.upv.pin.backend.dto.GuardarViajeDto;
 import es.upv.pin.backend.dto.EliminarViajeDto;
 import es.upv.pin.backend.dto.ActualizarViajeDto;
+import es.upv.pin.backend.dto.ActivarVersionDto;
 import es.upv.pin.backend.dto.ViajeActualizadoDto;
 import es.upv.pin.backend.dto.ResumenViajeDto;
 import es.upv.pin.backend.dto.ResumenVersionItinerarioDto;
@@ -15,6 +16,7 @@ import es.upv.pin.backend.service.CatalogoLugaresService;
 import es.upv.pin.backend.service.ControlGeneracionService;
 import es.upv.pin.backend.service.ViajeService;
 import es.upv.pin.backend.service.EliminarViajeService;
+import es.upv.pin.backend.service.ActivarVersionService;
 import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
 import java.net.URI;
@@ -34,19 +36,22 @@ public class ViajeController {
     private final ConsultaViajeService consultas;
     private final CatalogoLugaresService lugares;
     private final EliminarViajeService eliminacion;
+    private final ActivarVersionService activacion;
 
     public ViajeController(
             ControlGeneracionService generaciones,
             ViajeService viajes,
             ConsultaViajeService consultas,
             CatalogoLugaresService lugares,
-            EliminarViajeService eliminacion
+            EliminarViajeService eliminacion,
+            ActivarVersionService activacion
     ) {
         this.generaciones = generaciones;
         this.viajes = viajes;
         this.consultas = consultas;
         this.lugares = lugares;
         this.eliminacion = eliminacion;
+        this.activacion = activacion;
     }
 
     @DeleteMapping("/{viajeId}")
@@ -93,6 +98,25 @@ public class ViajeController {
                 usuario.getId(),
                 viajeId,
                 versionId
+        );
+
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(resultado);
+    }
+
+    @PostMapping("/{viajeId}/versiones/{versionId}/activar")
+    public ResponseEntity<ViajeActualizadoDto> activarVersion(
+            @PathVariable("viajeId") UUID viajeId,
+            @PathVariable("versionId") UUID versionId,
+            @Valid @RequestBody ActivarVersionDto entrada,
+            @AuthenticationPrincipal UsuarioAutenticado usuario
+    ) {
+        var resultado = activacion.activar(
+                usuario.getId(),
+                viajeId,
+                versionId,
+                entrada
         );
 
         return ResponseEntity.ok()

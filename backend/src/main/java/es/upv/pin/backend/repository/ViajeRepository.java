@@ -40,6 +40,27 @@ public class ViajeRepository {
                 .list();
     }
 
+    public Optional<ResumenViajeDto> bloquearParaActivarVersion(
+            UUID usuarioId,
+            UUID viajeId
+    ) {
+        return jdbc.sql("""
+                SELECT id, titulo, destino,
+                       fecha_inicio, fecha_fin,
+                       actualizado_en, revision, eliminando_recuerdos
+                FROM viaje
+                WHERE id = :viajeId
+                    AND usuario_id = :usuarioId
+                    AND eliminado_en IS NULL
+                    AND NOT eliminando_recuerdos
+                FOR UPDATE
+                """)
+                .param("usuarioId", usuarioId)
+                .param("viajeId", viajeId)
+                .query((rs, numeroFila) -> leerResumen(rs))
+                .optional();
+    }
+
     public List<ResumenVersionItinerarioDto> listarVersionesPropias(
             UUID usuarioId,
             UUID viajeId
@@ -377,6 +398,29 @@ public class ViajeRepository {
                 """)
                 .param("viajeId", viajeId).param("usuarioId", usuarioId).update();
     }
+
+    public boolean marcarVersionActual(
+            UUID usuarioId,
+            UUID viajeId,
+            UUID versionId
+    ) {
+        return jdbc.sql("""
+                UPDATE itinerario i
+                SET es_actual = true
+                FROM viaje v
+                WHERE i.viaje_id = v.id
+                    AND i.id = :versionId
+                    AND v.id = :viajeId
+                    AND v.usuario_id = :usuarioId
+                    AND v.eliminado_en IS NULL
+                    AND NOT v.eliminando_recuerdos
+                """)
+                .param("usuarioId", usuarioId)
+                .param("viajeId", viajeId)
+                .param("versionId", versionId)
+                .update() == 1;
+    }
+
     /** Enriquecimiento derivado: no cambia las actividades ni incrementa su revisión. */
     public boolean guardarTrazados(UUID usuario, UUID viaje, long revision, String trazadosJson) {
         return jdbc.sql("""

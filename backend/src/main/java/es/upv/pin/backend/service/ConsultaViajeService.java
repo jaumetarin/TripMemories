@@ -108,40 +108,50 @@ public class ConsultaViajeService {
         Objects.requireNonNull(viajeId, "Falta el identificador del viaje.");
         Objects.requireNonNull(versionId, "Falta el identificador de la versión.");
 
-        return lecturas.execute(estado -> {
-            var version = viajes.buscarVersionPropia(
-                    usuarioId,
-                    viajeId,
-                    versionId
-            ).orElseThrow(() -> new ResponseStatusException(
-                    HttpStatus.NOT_FOUND,
-                    "No se ha encontrado la versión del viaje."
-            ));
+        return lecturas.execute(estado -> recuperarVersionEnTransaccion(
+                usuarioId,
+                viajeId,
+                versionId
+        ));
+    }
 
-            var cabecera = version.cabecera();
+    VersionItinerarioDto recuperarVersionEnTransaccion(
+            UUID usuarioId,
+            UUID viajeId,
+            UUID versionId
+    ) {
+        var version = viajes.buscarVersionPropia(
+                usuarioId,
+                viajeId,
+                versionId
+        ).orElseThrow(() -> new ResponseStatusException(
+                HttpStatus.NOT_FOUND,
+                "No se ha encontrado la versión del viaje."
+        ));
 
-            if (cabecera.itinerarioId() == null
-                    || !Integer.valueOf(1).equals(cabecera.formato())
-                    || cabecera.configuracionJson() == null
-                    || cabecera.datosGeneracionJson() == null) {
-                throw noRecuperable();
-            }
+        var cabecera = version.cabecera();
 
-            var actividades = viajes.listarActividadesDeVersionPropia(
-                    usuarioId,
-                    viajeId,
-                    versionId
-            );
+        if (cabecera.itinerarioId() == null
+                || !Integer.valueOf(1).equals(cabecera.formato())
+                || cabecera.configuracionJson() == null
+                || cabecera.datosGeneracionJson() == null) {
+            throw noRecuperable();
+        }
 
-            var recuperado = reconstruir(cabecera, actividades);
+        var actividades = viajes.listarActividadesDeVersionPropia(
+                usuarioId,
+                viajeId,
+                versionId
+        );
 
-            return new VersionItinerarioDto(
-                    viajeId,
-                    version.resumen(),
-                    recuperado.configuracion(),
-                    recuperado.itinerario()
-            );
-        });
+        var recuperado = reconstruir(cabecera, actividades);
+
+        return new VersionItinerarioDto(
+                viajeId,
+                version.resumen(),
+                recuperado.configuracion(),
+                recuperado.itinerario()
+        );
     }
 
     private ViajeGuardadoDto reconstruir(

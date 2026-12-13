@@ -1905,7 +1905,8 @@ un número y una etiqueta que identifica si es la actual o una anterior.
 
 **Consultar versión** abre su configuración e itinerario en modo de solo lectura.
 Consultar una versión no la activa, no modifica el viaje y no genera actividades
-ni rutas nuevas. La activación de una versión anterior corresponde a UT36.
+ni rutas nuevas. Para convertirla en actual, utiliza la activación explícita
+de UT36, descrita en la sección siguiente.
 
 El mapa consulta exclusivamente los trazados almacenados en esa versión.
 Si faltan geometrías, muestra un aviso y mantiene disponible la lista del
@@ -1932,3 +1933,49 @@ activo. También comprueban que leer trazados históricos no llama a OpenRouteSe
 Las pruebas de navegador cubren la navegación por el historial, el regreso al
 viaje actual, los errores con reintento y el mapa de la versión consultada.
 Se ejecutan en Firefox, escritorio y móvil con respuestas simuladas.
+
+## UT36: recuperar una versión
+
+Desde **Mis viajes → Abrir itinerario → Historial de versiones → Consultar versión**
+se puede pulsar **Activar esta versión** en una versión anterior. La confirmación
+explica que pasará a ser el itinerario actual. Cancelar no envía la activación.
+
+La operación reutiliza la versión y sus actividades originales. Conserva las demás
+versiones, el título del viaje, el álbum, las fotos y sus asociaciones, aunque una
+actividad fotografiada ya no aparezca en la versión recuperada.
+
+El destino y las fechas del viaje se actualizan con los de la versión elegida.
+La revisión del viaje aumenta, sin crear otra versión. Activar la versión que ya
+es actual, enviando la revisión vigente, conserva el estado y la revisión.
+
+`POST /api/viajes/{viajeId}/versiones/{versionId}/activar` recibe
+`{"revision": 2}` y devuelve el identificador del viaje y su revisión resultante.
+
+Requiere sesión, propietario y CSRF válido. Sin sesión devuelve 401; un CSRF
+ausente o incorrecto devuelve 403. Un viaje o versión ajenos o inexistentes
+devuelven 404. Una revisión desactualizada devuelve 409 con
+`REVISION_DESACTUALIZADA`; una versión con formato incompatible devuelve 409
+con `RESULTADO_NO_DISPONIBLE`. Las respuestas correctas usan
+`Cache-Control: no-store`.
+
+El backend bloquea la fila del viaje y realiza la validación y la activación en
+una única transacción. Dos activaciones simultáneas con la misma revisión solo
+pueden confirmar una. Se mantiene una única versión activa. El endpoint no
+regenera itinerarios ni consulta proveedores externos.
+
+Tras confirmar la activación, el frontend recupera el viaje actualizado. Si esa
+lectura falla, informa de que la activación está confirmada. Si se pierde la
+respuesta de la activación, pide consultar el estado guardado antes de reintentar.
+No repite automáticamente una activación de resultado incierto. Ante estos
+errores se puede usar **Reintentar carga** en Mis viajes y volver a abrir el viaje.
+
+Las pruebas del backend cubren activación, permisos, CSRF, revisiones,
+versiones inválidas, activación de la versión actual y concurrencia.
+Una prueba con una imagen sintética comprueba la conservación del álbum,
+la foto, su asociación con una actividad y su descarga.
+
+Las pruebas de navegador cubren cancelación, confirmación, actualización del
+historial, reapertura del viaje y recuperación ante errores. Usan respuestas
+simuladas en Firefox, escritorio y móvil.
+
+Esta UT no requiere nuevas migraciones ni variables de entorno.

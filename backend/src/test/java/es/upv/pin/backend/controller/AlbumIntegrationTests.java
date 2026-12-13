@@ -45,6 +45,7 @@ class AlbumIntegrationTests extends PostgresTest {
     @Autowired JdbcClient jdbc;
     @Autowired ObjectMapper json;
     @Autowired ViajeService viajes;
+    @Autowired ConsultaViajeService consultas;
     @Autowired AlbumRepository albumes;
     @Autowired javax.sql.DataSource baseDeDatos;
     @MockitoSpyBean AlmacenamientoFotosLocal archivos;
@@ -87,6 +88,129 @@ class AlbumIntegrationTests extends PostgresTest {
     private ResultActions eliminarViaje(boolean recuerdos) throws Exception {
         return mvc.perform(delete("/api/viajes/"+viaje).with(user(propietario)).with(csrf())
                 .contentType("application/json").content(json.writeValueAsString(new EliminarViajeDto(1L,recuerdos))));
+    }
+
+    @Test
+    void recuperarVersionConservaAlbumFotoYAsociacionConActividad() throws Exception {
+        var original = consultas.recuperar(propietario.getId(), viaje);
+        UUID versionOriginal = consultas.listarVersiones(
+                propietario.getId(),
+                viaje
+        ).getFirst().id();
+
+        var candidato = new CandidatoEvaluadoDto(
+                new LugarDto(
+                        "museo-prueba", "Museo de prueba", "Valencia",
+                        39.471, -0.371,
+                        List.of(CategoriaTuristica.ARTE_MUSEOS),
+                        List.of(), null
+                ),
+                80, 60, "Arte", "Visita de prueba",
+                CostLevel.UNKNOWN, null, List.of(), null, null, "LOCAL",
+                CostConfidence.UNKNOWN, ScheduleStatus.UNVERIFIED,
+                null, null, null, null, null, null
+        );
+
+        var inicio = original.configuracion().disponibilidad().llegada();
+        var visita = new BloqueItinerarioDto(
+                TipoBloqueItinerario.VISITA,
+                inicio,
+                inicio.plusHours(1),
+                candidato,
+                null, null, null, null, null,
+                false,
+                "Visita al museo"
+        );
+
+        var actualizado = new ItinerarioGeneradoDto(
+                List.of(new DiaItinerarioDto(
+                        inicio.toLocalDate(),
+                        inicio,
+                        original.configuracion().disponibilidad().salida(),
+                        List.of(visita)
+                )),
+                List.of(), false, 1, 1, List.of(candidato), false
+        );
+
+        viajes.actualizar(
+                propietario.getId(),
+                viaje,
+                new ActualizarViajeDto(original.resumen().titulo(), 1L),
+                original.configuracion(),
+                actualizado
+        );
+
+        var foto = subir();
+        UUID actividad = consultas.recuperar(
+                propietario.getId(),
+                viaje
+        ).actividades().getFirst().id();
+
+        assertEquals(1, jdbc.sql("""
+                UPDATE archivo_multimedia
+                SET actividad_id = :actividad
+                WHERE id = :foto
+                """)
+                .param("actividad", actividad)
+                .param("foto", foto.id())
+                .update());
+
+        var albumAnterior = albumes.propio(
+                propietario.getId(), album
+        ).orElseThrow();
+        var fotoAnterior = albumes.fotoPropia(
+                propietario.getId(), foto.id()
+        ).orElseThrow();
+        long bytesAnteriores = albumes.bytesUsados(propietario.getId());
+
+        clearInvocations(archivos);
+
+        mvc.perform(post("/api/viajes/" + viaje
+                        + "/versiones/" + versionOriginal + "/activar")
+                        .with(user(propietario))
+                        .with(csrf())
+                        .contentType("application/json")
+                        .content(json.writeValueAsString(
+                                new ActivarVersionDto(2L)
+                        )))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.revision").value(3));
+
+        var respuesta = mvc.perform(get("/api/viajes/" + viaje)
+                        .with(user(propietario)))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        var recuperado = json.readValue(
+                respuesta.getResponse().getContentAsByteArray(),
+                ViajeGuardadoDto.class
+        );
+
+        assertEquals(original.itinerario(), recuperado.itinerario());
+        assertTrue(recuperado.actividades().isEmpty());
+        assertEquals(
+                albumAnterior,
+                albumes.propio(propietario.getId(), album).orElseThrow()
+        );
+        assertEquals(
+                fotoAnterior,
+                albumes.fotoPropia(propietario.getId(), foto.id()).orElseThrow()
+        );
+        assertEquals(bytesAnteriores, albumes.bytesUsados(propietario.getId()));
+        assertEquals(
+                actividad,
+                jdbc.sql("SELECT actividad_id FROM archivo_multimedia WHERE id = :foto")
+                        .param("foto", foto.id())
+                        .query(UUID.class)
+                        .single()
+        );
+
+        mvc.perform(get("/api/fotos/" + foto.id() + "/contenido")
+                        .with(user(propietario)))
+                .andExpect(status().isOk())
+                .andExpect(content().bytes(imagen));
+
+        verify(archivos, never()).borrar(anyString());
     }
 
     @Test void eliminarViajeConservaFotosAlbumYDestinoSinPermitirReabrirElItinerario() throws Exception {

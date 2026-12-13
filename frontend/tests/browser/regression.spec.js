@@ -778,3 +778,327 @@ test('historial: permite reintentar el listado y la consulta de una versión', a
 
   expect(peticionesTrazados).toEqual(['GET', 'GET'])
 })
+
+test('versiones: cancelar conserva el viaje y confirmar activa la elegida', async ({ page }) => {
+  const versionActualId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+  const versionAnteriorId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+  const actual = structuredClone(trip)
+  actual.resumen.revision = 2
+
+  const recuperado = structuredClone(actual)
+  recuperado.resumen.revision = 3
+  recuperado.itinerario.dias[0].bloques[0].candidato.lugar.nombre =
+    'Visita recuperada'
+
+  let activada = false
+  const peticionesActivacion = []
+
+  await page.route('**/api/viajes', route =>
+    route.fulfill({
+      json: [(activada ? recuperado : actual).resumen],
+    }))
+
+  await page.route(`**/api/viajes/${id}`, route =>
+    route.fulfill({ json: activada ? recuperado : actual }))
+
+  await page.route(`**/api/viajes/${id}/trazados`, route =>
+    route.fulfill({
+      json: { dia: itinerary.dias[0].fecha, tramos: [], reintentarDesde: null },
+    }))
+
+  await page.route(`**/api/viajes/${id}/versiones`, route =>
+    route.fulfill({
+      json: [
+        { id: versionActualId, version: 2, actual: !activada },
+        { id: versionAnteriorId, version: 1, actual: activada },
+      ],
+    }))
+
+  await page.route(`**/api/viajes/${id}/versiones/${versionAnteriorId}`, route =>
+    route.fulfill({
+      json: {
+        viajeId: id,
+        resumen: { id: versionAnteriorId, version: 1, actual: activada },
+        configuracion: config,
+        itinerario: recuperado.itinerario,
+      },
+    }))
+
+  await page.route(
+    `**/api/viajes/${id}/versiones/${versionAnteriorId}/trazados?*`,
+    route => route.fulfill({
+      json: { dia: itinerary.dias[0].fecha, tramos: [], reintentarDesde: null },
+    })
+  )
+
+  await page.route(
+    `**/api/viajes/${id}/versiones/${versionAnteriorId}/activar`,
+    route => {
+      peticionesActivacion.push({
+        metodo: route.request().method(),
+        cuerpo: route.request().postDataJSON(),
+      })
+      activada = true
+      return route.fulfill({ json: { id, revision: 3 } })
+    }
+  )
+
+  await open(page, 'viajes')
+
+  await page.getByRole('button', {
+    name: 'Abrir itinerario: Valencia de prueba',
+    exact: true,
+  }).click()
+
+  await page.getByRole('button', {
+    name: 'Historial de versiones',
+    exact: true,
+  }).click()
+
+  await page.getByRole('button', {
+    name: 'Consultar versión 1',
+    exact: true,
+  }).click()
+
+  const botonActivar = page.getByRole('button', {
+    name: 'Activar esta versión',
+    exact: true,
+  })
+  const dialogo = page.getByRole('dialog', {
+    name: '¿Activar la versión 1?',
+    exact: true,
+  })
+
+  await botonActivar.click()
+  await expect(dialogo).toBeVisible()
+
+  await dialogo.getByRole('button', {
+    name: 'Cancelar',
+    exact: true,
+  }).click()
+
+  await expect(dialogo).toHaveCount(0)
+  await expect(botonActivar).toBeFocused()
+  expect(peticionesActivacion).toEqual([])
+
+  await botonActivar.click()
+
+  await dialogo.getByRole('button', {
+    name: 'Activar versión',
+    exact: true,
+  }).click()
+
+  await expect(page.getByText('Versión 1 activada.', {
+    exact: true,
+  })).toBeVisible()
+
+  await expect(page.getByRole('button', {
+    name: 'Visita 1: Visita recuperada. Ver en el mapa',
+    exact: true,
+  })).toBeVisible()
+
+  expect(peticionesActivacion).toEqual([
+    { metodo: 'POST', cuerpo: { revision: 2 } },
+  ])
+
+  await page.getByRole('button', {
+    name: 'Historial de versiones',
+    exact: true,
+  }).click()
+
+  const versiones = page.locator('.historial-versiones-lista > li')
+  await expect(versiones).toHaveCount(2)
+  await expect(versiones.nth(0)).toContainText('Anterior')
+  await expect(versiones.nth(1)).toContainText('Actual')
+
+  await page.getByRole('button', {
+    name: 'Consultar versión 1',
+    exact: true,
+  }).click()
+
+  await expect(page.getByRole('button', {
+    name: 'Activar esta versión',
+    exact: true,
+  })).toHaveCount(0)
+
+  await page.reload()
+
+  await page.getByRole('button', {
+    name: 'Abrir itinerario: Valencia de prueba',
+    exact: true,
+  }).click()
+
+  await expect(page.getByRole('button', {
+    name: 'Visita 1: Visita recuperada. Ver en el mapa',
+    exact: true,
+  })).toBeVisible()
+
+  expect(peticionesActivacion).toHaveLength(1)
+})
+
+for (const escenario of [
+  'REVISION_ANTIGUA',
+  'RECARGA_FALLIDA',
+  'RESPUESTA_PERDIDA',
+]) {
+  test(`versiones: recupera el estado tras ${escenario}`, async ({ page }) => {
+    const versionActualId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+    const versionAnteriorId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+    const actual = structuredClone(trip)
+    actual.resumen.revision = 2
+
+    const recuperado = structuredClone(actual)
+    recuperado.resumen.revision = 3
+    recuperado.itinerario.dias[0].bloques[0].candidato.lugar.nombre =
+      'Visita recuperada'
+
+    let activada = false
+    let fallarRecarga = false
+    let peticionesActivacion = 0
+
+    await page.route('**/api/viajes', route =>
+      route.fulfill({
+        json: [(activada ? recuperado : actual).resumen],
+      }))
+
+    await page.route(`**/api/viajes/${id}`, route => {
+      if (fallarRecarga) {
+        fallarRecarga = false
+        return route.fulfill({
+          status: 503,
+          json: { mensaje: 'Fallo temporal de lectura.' },
+        })
+      }
+
+      return route.fulfill({ json: activada ? recuperado : actual })
+    })
+
+    await page.route(`**/api/viajes/${id}/trazados`, route =>
+      route.fulfill({
+        json: { dia: itinerary.dias[0].fecha, tramos: [], reintentarDesde: null },
+      }))
+
+    await page.route(`**/api/viajes/${id}/versiones`, route =>
+      route.fulfill({
+        json: [
+          { id: versionActualId, version: 2, actual: !activada },
+          { id: versionAnteriorId, version: 1, actual: activada },
+        ],
+      }))
+
+    await page.route(
+      `**/api/viajes/${id}/versiones/${versionAnteriorId}`,
+      route => route.fulfill({
+        json: {
+          viajeId: id,
+          resumen: { id: versionAnteriorId, version: 1, actual: activada },
+          configuracion: config,
+          itinerario: recuperado.itinerario,
+        },
+      })
+    )
+
+    await page.route(
+      `**/api/viajes/${id}/versiones/${versionAnteriorId}/trazados?*`,
+      route => route.fulfill({
+        json: { dia: itinerary.dias[0].fecha, tramos: [], reintentarDesde: null },
+      })
+    )
+
+    await page.route(
+      `**/api/viajes/${id}/versiones/${versionAnteriorId}/activar`,
+      route => {
+        peticionesActivacion++
+
+        if (escenario === 'REVISION_ANTIGUA') {
+          actual.resumen.revision = 3
+
+          return route.fulfill({
+            status: 409,
+            json: {
+              codigo: 'REVISION_DESACTUALIZADA',
+              mensaje: 'El viaje ha cambiado.',
+            },
+          })
+        }
+
+        activada = true
+
+        if (escenario === 'RESPUESTA_PERDIDA') {
+          return route.abort('failed')
+        }
+
+        fallarRecarga = true
+        return route.fulfill({ json: { id, revision: 3 } })
+      }
+    )
+
+    await open(page, 'viajes')
+
+    await page.getByRole('button', {
+      name: 'Abrir itinerario: Valencia de prueba',
+      exact: true,
+    }).click()
+
+    await page.getByRole('button', {
+      name: 'Historial de versiones',
+      exact: true,
+    }).click()
+
+    await page.getByRole('button', {
+      name: 'Consultar versión 1',
+      exact: true,
+    }).click()
+
+    await page.getByRole('button', {
+      name: 'Activar esta versión',
+      exact: true,
+    }).click()
+
+    await page.getByRole('dialog').getByRole('button', {
+      name: 'Activar versión',
+      exact: true,
+    }).click()
+
+    const mensajeEsperado = escenario === 'REVISION_ANTIGUA'
+      ? 'El viaje ha cambiado desde que lo abriste.'
+      : escenario === 'RECARGA_FALLIDA'
+        ? 'La activación está confirmada, pero no hemos podido cargar el viaje actualizado.'
+        : 'No hemos podido confirmar la activación.'
+
+    await expect(page.getByRole('alert')).toContainText(mensajeEsperado)
+
+    await expect(page.getByRole('heading', {
+      name: 'Mis viajes',
+      exact: true,
+    })).toBeVisible()
+
+    await expect(page.getByText('Versión 1 activada.', {
+      exact: true,
+    })).toHaveCount(0)
+
+    expect(peticionesActivacion).toBe(1)
+
+    await page.getByRole('button', {
+      name: 'Reintentar carga',
+      exact: true,
+    }).click()
+
+    await page.getByRole('button', {
+      name: 'Abrir itinerario: Valencia de prueba',
+      exact: true,
+    }).click()
+
+    const nombreVisita = escenario === 'REVISION_ANTIGUA'
+      ? 'Visita 1'
+      : 'Visita recuperada'
+
+    await expect(page.getByRole('button', {
+      name: `Visita 1: ${nombreVisita}. Ver en el mapa`,
+      exact: true,
+    })).toBeVisible()
+
+    await expect(page.getByRole('alert')).toHaveCount(0)
+    expect(peticionesActivacion).toBe(1)
+  })
+}
