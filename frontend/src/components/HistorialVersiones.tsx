@@ -77,6 +77,7 @@ export function HistorialVersiones({
           <div>
             <h3>Versión {version.version}</h3>
             <span>{version.actual ? 'Actual' : 'Anterior'}</span>
+            {version.etiqueta && <span className="historial-versiones-etiqueta">{version.etiqueta}</span>}
           </div>
           <button className="boton boton-secundario" type="button"
             onClick={() => onConsultar(version)}>

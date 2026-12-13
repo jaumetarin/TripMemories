@@ -16,6 +16,7 @@ type Props = {
   onTitulo: (titulo: string) => void; onGuardarTitulo: (evento: SubmitEvent<HTMLFormElement>) => void
   onVolver: () => void; onAlbum: () => void; onConfiguracion: () => void
   onActividades: () => void; onEliminar: () => void; onRecargar: () => void
+  onRelajar?: () => void
   onActivarVersion?: (version: ResumenVersionItinerario) => Promise<boolean>
 }
 
@@ -71,6 +72,7 @@ export function DetalleViaje(p: Props) {
       <button className="boton boton-secundario" type="button" disabled={p.ocupado} onClick={p.onAlbum}>Ver álbum y añadir fotos</button>
       <button className="boton boton-secundario" type="button" disabled={p.ocupado || pendiente} onClick={p.onConfiguracion}>Editar configuración</button>
       <button className="boton boton-acento" type="button" disabled={p.ocupado || pendiente} onClick={p.onActividades}>Editar actividades</button>
+      {p.onRelajar && <button className="boton boton-secundario" type="button" disabled={p.ocupado || pendiente} onClick={p.onRelajar}>Más relajado</button>}
       <button ref={botonHistorial} className="boton boton-secundario"
         type="button" disabled={p.ocupado || pendiente}
         onClick={() => {

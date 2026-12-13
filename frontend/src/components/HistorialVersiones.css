@@ -73,3 +73,13 @@
     width: 100%;
   }
 }
+
+.historial-versiones-etiqueta {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 2px 10px;
+  border: var(--rute-border);
+  border-radius: 999px;
+  font-size: 0.85rem;
+  font-weight: 600;
+}

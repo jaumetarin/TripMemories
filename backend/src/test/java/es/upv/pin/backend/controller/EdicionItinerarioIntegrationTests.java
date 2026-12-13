@@ -661,6 +661,99 @@ class EdicionItinerarioIntegrationTests extends PostgresTest {
         assertEquals(TrazadosService.disponibles(nuevos), abrir().itinerario().trazados());
         verify(cliente, times(4)).calcularGeometria(any(), any());
     }
+    // UT37 · Escenario 1: los obligatorios impiden reducir el ritmo.
+    @Test void varianteRelajadaConSoloObligatoriosExplicaLaLimitacionSinTocarNada() throws Exception {
+        var obligatoria = new ConfiguracionItinerarioDto(config.destino(), config.disponibilidad(), "", config.preferencias(),
+                config.ritmo(), null, List.of(new SeleccionLugarDto(a.lugar(), EstadoLugar.OBLIGATORIO),
+                        new SeleccionLugarDto(b.lugar(), EstadoLugar.OBLIGATORIO)));
+        viaje = escritura.guardarNuevo(usuario, new GuardarViajeDto("Solo obligatorios"), obligatoria, plan);
+        var anterior = abrir();
+
+        var variante = relajar();
+
+        assertFalse(variante.viable());
+        assertNull(variante.propuesta());
+        assertTrue(variante.retiradas().isEmpty());
+        assertTrue(variante.explicacion().contains("No se consigue una variante más relajada viable"));
+        assertTrue(variante.motivos().stream().anyMatch(m -> m.contains("Museo Alfa") && m.contains("obligatorias")));
+        assertEquals(List.of("Museo Alfa", "Museo Beta"), variante.obligatoriosConservados());
+        assertEquals(anterior, abrir());
+        assertEquals(1, versiones());
+    }
+
+    @Test void varianteRelajadaNoVaciaUnDiaConUnaSolaVisita() throws Exception {
+        var bloques = List.of(traslado("referencia:inicio", "b", 10, 0, 10, 10), visita(b, 10, 10, 11, 10),
+                simple(TipoBloqueItinerario.TIEMPO_LIBRE, 11, 10, 13, 0), simple(TipoBloqueItinerario.COMIDA, 13, 0, 15, 0),
+                simple(TipoBloqueItinerario.TIEMPO_LIBRE, 15, 0, 18, 0));
+        var unaVisita = new ItinerarioGeneradoDto(List.of(new DiaItinerarioDto(fecha, fecha.atTime(10, 0), fecha.atTime(18, 0), bloques)),
+                List.of(), false, 6, 6, plan.candidatos(), false);
+        viaje = escritura.guardarNuevo(usuario, new GuardarViajeDto("Una visita"), config, unaVisita);
+
+        var variante = relajar();
+
+        assertFalse(variante.viable());
+        assertTrue(variante.motivos().stream().anyMatch(m -> m.contains("solo tiene una visita")));
+        assertEquals(1, versiones());
+    }
+
+    // UT37 · Escenario 2: hay opcionales que pueden retirarse; se guarda como versión nueva y el original se conserva.
+    @Test void varianteRelajadaReduceDensidadAmpliaDescansosYConservaElOriginal() throws Exception {
+        var anterior = abrir();
+
+        var variante = relajar();
+
+        assertTrue(variante.viable(), variante.explicacion() + " " + variante.motivos());
+        assertEquals(anterior, abrir()); // Solicitar la variante no guarda nada.
+        assertEquals(1, variante.retiradas().size());
+        assertEquals("b", variante.retiradas().getFirst().lugarId());
+        assertNull(variante.retiradas().getFirst().prioridad());
+        assertEquals(List.of("a"), ids(variante.propuesta().propuesta().itinerario()));
+        var dia = variante.dias().getFirst();
+        assertEquals(2, dia.visitasOriginal());
+        assertEquals(1, dia.visitasVariante());
+        assertTrue(dia.minutosDescansoVariante() > dia.minutosDescansoOriginal());
+        assertEquals(20, variante.ritmoVariante().margenMinutos());
+        assertEquals(25, variante.ritmoVariante().descansoDuracionMinutos());
+        assertTrue(variante.propuesta().propuesta().puedeGuardar());
+
+        guardar(variante.propuesta(), true).andExpect(status().isOk()).andExpect(jsonPath("$.revision").value(2));
+
+        assertEquals(List.of("a"), ids(abrir().itinerario()));
+        assertEquals(20, abrir().configuracion().ritmo().margenMinutos());
+        assertEquals(2, versiones());
+        mvc.perform(get("/api/viajes/" + viaje + "/versiones").session(sesion))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].version").value(2))
+                .andExpect(jsonPath("$[0].actual").value(true))
+                .andExpect(jsonPath("$[0].etiqueta").value("Variante relajada"))
+                .andExpect(jsonPath("$[1].version").value(1))
+                .andExpect(jsonPath("$[1].etiqueta").doesNotExist());
+        String original = jdbc.sql("SELECT id::text FROM itinerario WHERE viaje_id=:id AND version=1")
+                .param("id", viaje).query(String.class).single();
+        assertEquals(List.of("a", "b"), ids(consultas.recuperarVersion(usuario, viaje, UUID.fromString(original)).itinerario()));
+    }
+
+    @Test void varianteRelajadaSoloRetiraUnaPreferidaSiNoHayOtraOpcionYLoAvisa() throws Exception {
+        var prioridades = new ConfiguracionItinerarioDto(config.destino(), config.disponibilidad(), "", config.preferencias(),
+                config.ritmo(), null, List.of(new SeleccionLugarDto(a.lugar(), EstadoLugar.OBLIGATORIO),
+                        new SeleccionLugarDto(b.lugar(), EstadoLugar.PREFERIDO)));
+        viaje = escritura.guardarNuevo(usuario, new GuardarViajeDto("Con preferida"), prioridades, plan);
+
+        var variante = relajar();
+
+        assertTrue(variante.viable(), variante.explicacion() + " " + variante.motivos());
+        assertEquals(EstadoLugar.PREFERIDO, variante.retiradas().getFirst().prioridad());
+        assertTrue(variante.explicacion().contains("preferida"));
+        assertEquals(List.of("a"), ids(variante.propuesta().propuesta().itinerario()));
+        assertEquals(List.of("Museo Alfa"), variante.obligatoriosConservados());
+    }
+
+    private VarianteRelajadaDto relajar() throws Exception {
+        var respuesta = mvc.perform(post(base() + "/relajar").session(sesion).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(new RevisionEdicionDto(1L))))
+                .andExpect(status().isOk()).andReturn();
+        return json.readValue(respuesta.getResponse().getContentAsString(), VarianteRelajadaDto.class);
+    }
     private EstadoEdicionDto cambiar(EstadoEdicionDto estado, String accion, Object cuerpo) throws Exception {
         var respuesta = mvc.perform(peticion(estado, accion, cuerpo)).andExpect(status().isOk()).andReturn();
         assertEquals("no-store", respuesta.getResponse().getHeader("Cache-Control"));

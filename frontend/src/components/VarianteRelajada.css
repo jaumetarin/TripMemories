@@ -1,0 +1,75 @@
+.variante-relajada {
+  min-width: 0;
+  margin-top: 24px;
+}
+
+.variante-relajada > h1 {
+  overflow-wrap: anywhere;
+}
+
+.variante-relajada h2 {
+  margin: 28px 0 12px;
+  font-size: clamp(1.2rem, 2.5vw, 1.6rem);
+}
+
+.variante-relajada p {
+  line-height: 1.6;
+}
+
+.variante-retiradas,
+.variante-motivos {
+  display: grid;
+  gap: 12px;
+  margin: 16px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.variante-retiradas > li,
+.variante-motivos > li {
+  padding: 16px 20px;
+  border: var(--rute-border);
+  border-radius: var(--rute-radius-card);
+  background: var(--rute-cream);
+}
+
+.variante-retiradas > li p {
+  margin: 6px 0 0;
+}
+
+.variante-retirada-preferida {
+  border-width: 2px;
+}
+
+.variante-etiqueta {
+  font-weight: 600;
+}
+
+.variante-tabla-contenedor {
+  overflow-x: auto;
+}
+
+.variante-tabla {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.variante-tabla th,
+.variante-tabla td {
+  padding: 8px 12px;
+  border-bottom: var(--rute-border);
+  text-align: left;
+}
+
+.variante-avisos label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.variante-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 28px 0;
+}

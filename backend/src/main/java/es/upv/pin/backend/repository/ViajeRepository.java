@@ -66,7 +66,7 @@ public class ViajeRepository {
             UUID viajeId
     ) {
         return jdbc.sql("""
-                SELECT i.id, i.version, i.es_actual
+                SELECT i.id, i.version, i.es_actual, i.etiqueta
                 FROM itinerario i
                 JOIN viaje v ON v.id = i.viaje_id
                 WHERE v.id = :viajeId
@@ -80,7 +80,8 @@ public class ViajeRepository {
                 .query((rs, numeroFila) -> new ResumenVersionItinerarioDto(
                         rs.getObject("id", UUID.class),
                         rs.getInt("version"),
-                        rs.getBoolean("es_actual")
+                        rs.getBoolean("es_actual"),
+                        rs.getString("etiqueta")
                 ))
                 .list();
     }
@@ -127,7 +128,7 @@ public class ViajeRepository {
                        v.fecha_inicio, v.fecha_fin,
                        v.actualizado_en, v.revision, v.eliminando_recuerdos,
                        i.id AS itinerario_id,
-                       i.version, i.es_actual, i.formato,
+                       i.version, i.es_actual, i.formato, i.etiqueta,
                        i.configuracion, i.datos_generacion
                 FROM itinerario i
                 JOIN viaje v ON v.id = i.viaje_id
@@ -144,7 +145,8 @@ public class ViajeRepository {
                         new ResumenVersionItinerarioDto(
                                 rs.getObject("itinerario_id", UUID.class),
                                 rs.getInt("version"),
-                                rs.getBoolean("es_actual")
+                                rs.getBoolean("es_actual"),
+                                rs.getString("etiqueta")
                         ),
                         new CabeceraGuardada(
                                 leerResumen(rs),
@@ -267,6 +269,15 @@ public class ViajeRepository {
             String configuracionJson,
             String datosGeneracionJson
     ) {
+        return insertarItinerario(viajeId, configuracionJson, datosGeneracionJson, null);
+    }
+
+    public UUID insertarItinerario(
+            UUID viajeId,
+            String configuracionJson,
+            String datosGeneracionJson,
+            String etiqueta
+    ) {
         return jdbc.sql("""
                 INSERT INTO itinerario (
                     viaje_id,
@@ -274,7 +285,8 @@ public class ViajeRepository {
                     es_actual,
                     configuracion,
                     datos_generacion,
-                    formato
+                    formato,
+                    etiqueta
                 )
                 VALUES (
                     :viajeId,
@@ -283,13 +295,15 @@ public class ViajeRepository {
                     true,
                     CAST(:configuracion AS jsonb),
                     CAST(:datosGeneracion AS jsonb),
-                    1
+                    1,
+                    :etiqueta
                 )
                 RETURNING id
                 """)
                 .param("viajeId", viajeId)
                 .param("configuracion", configuracionJson)
                 .param("datosGeneracion", datosGeneracionJson)
+                .param("etiqueta", etiqueta, java.sql.Types.VARCHAR)
                 .query(UUID.class)
                 .single();
     }
