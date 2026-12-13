@@ -91,6 +91,18 @@ public class ClasificacionLugaresService {
         };
     }
 
+    /**
+     * Una consulta está excluida si cada una de sus categorías pertenece a una subcategoría excluida:
+     * todos sus resultados se descartarían después al aplicar las preferencias.
+     */
+    public boolean consultaExcluida(String consulta, java.util.Collection<SubcategoriaTuristica> excluidas) {
+        if (consulta == null || consulta.isBlank() || excluidas == null || excluidas.isEmpty()) return false;
+        List<String> prefijos = excluidas.stream().map(subcategorias::get).filter(java.util.Objects::nonNull)
+                .flatMap(List::stream).toList();
+        return java.util.Arrays.stream(consulta.split(",")).map(String::strip)
+                .allMatch(categoria -> coincide(List.of(categoria), prefijos));
+    }
+
     public int maxPaginas(String consulta) {
         // Solo ampliamos el respaldo de atracciones, hasta 500 resultados en páginas de 100.
         return ATRACCIONES_GENERALES.equals(consulta) ? 5 : 1;
