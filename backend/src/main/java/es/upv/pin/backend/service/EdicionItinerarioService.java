@@ -199,6 +199,133 @@ public class EdicionItinerarioService {
         return texto.append("El itinerario original se conserva en el historial de versiones.").toString();
     }
 
+    /**
+     * UT38: propone una variante con las mismas visitas, cada una en su día, ordenadas por cercanía.
+     * Solo se ofrece si los metros de los traslados bajan de verdad sin conflictos de horarios,
+     * disponibilidad ni obligatorios. El viaje guardado no cambia hasta que el usuario confirma.
+     */
+    public VarianteDesplazamientosDto reducirDesplazamientos(UUID usuario, UUID viajeId, long revision, HttpSession sesion) {
+        var base = contexto.recuperar(usuario, viajeId, revision);
+        var estado = estado(sesion);
+        synchronized (estado) {
+            var original = inicial(usuario, base, null);
+            var config = base.configuracion();
+            var obligatorios = original.visitas.values().stream().flatMap(List::stream)
+                    .filter(v -> ReglasSeleccionLugares.estado(v.candidato().lugar(), config) == EstadoLugar.OBLIGATORIO)
+                    .map(v -> v.candidato().lugar().nombre()).distinct().toList();
+            double metrosOriginal = original.dias.values().stream().mapToDouble(CriteriosMenosDesplazamientos::metros).sum();
+            var alojamiento = config.alojamientoLocalizado();
+            Double latitud = alojamiento != null ? alojamiento.latitud() : config.destino().latitud();
+            Double longitud = alojamiento != null ? alojamiento.longitud() : config.destino().longitud();
+
+            var motivos = new ArrayList<String>();
+            var borrador = inicial(usuario, base, CriteriosMenosDesplazamientos.ETIQUETA);
+            boolean reordenable = false;
+            for (var fecha : original.visitas.keySet()) {
+                var lista = original.visitas.get(fecha);
+                var diaOriginal = original.dias.get(fecha);
+                if (lista.size() < 2) continue;
+                reordenable = true;
+                if (!CriteriosMenosDesplazamientos.tramosCompletos(diaOriginal)) {
+                    motivos.add("El " + fecha + " tiene trayectos sin distancia conocida, así que no se puede comparar con la misma medida.");
+                    continue;
+                }
+                var ordenes = CriteriosMenosDesplazamientos.ordenesCandidatos(latitud, longitud, lista);
+                if (ordenes.isEmpty()) {
+                    motivos.add("El " + fecha + " ya sigue el orden más cercano entre sus visitas.");
+                    continue;
+                }
+                double metrosDia = CriteriosMenosDesplazamientos.metros(diaOriginal);
+                Borrador mejor = null;
+                double mejorMetros = metrosDia;
+                String motivoDia = null;
+                for (var orden : ordenes) {
+                    if (!TiempoEdicion.actual().permiteConsulta()) {
+                        motivoDia = "El " + fecha + " no se pudo comprobar a tiempo y conserva su orden.";
+                        break;
+                    }
+                    var prueba = proponer(borrador, fecha, orden, sesion);
+                    var dia = prueba.dias.get(fecha);
+                    var incidencias = prueba.incidencias.getOrDefault(fecha, List.of());
+                    if (incidencias.stream().anyMatch(i -> i.codigo() == Codigo.CONSULTA_RUTAS_FALLIDA)) {
+                        return sinMejora("No se ha podido comparar el recorrido porque el servicio de rutas no respondió. "
+                                + "No se ha cambiado nada y tu itinerario se mantiene; puedes volver a intentarlo.",
+                                List.of(), metrosOriginal, obligatorios);
+                    }
+                    var conflictos = new ArrayList<String>(incidencias.stream().filter(i -> i.nivel() == Nivel.CONFLICTO)
+                            .map(IncidenciaEdicionDto::mensaje).toList());
+                    conflictos.addAll(validador.validar(List.of(dia), config.preferencias()).incidencias());
+                    if (!conflictos.isEmpty()) {
+                        if (motivoDia == null) motivoDia = "El " + fecha + " tiene un orden más cercano, pero incumpliría horarios "
+                                + "o la disponibilidad (" + conflictos.getFirst() + "), así que conserva su orden.";
+                        continue;
+                    }
+                    double metros = CriteriosMenosDesplazamientos.metros(dia);
+                    if (CriteriosMenosDesplazamientos.tramosCompletos(dia) && metros < mejorMetros) {
+                        mejor = prueba;
+                        mejorMetros = metros;
+                    } else if (motivoDia == null) {
+                        motivoDia = "El " + fecha + " tiene un orden más cercano en línea recta, pero por las calles no acorta el recorrido ("
+                                + CriteriosMenosDesplazamientos.formatear(metros) + " frente a "
+                                + CriteriosMenosDesplazamientos.formatear(metrosDia) + ").";
+                    }
+                }
+                if (mejor != null) borrador = mejor;
+                else if (motivoDia != null) motivos.add(motivoDia);
+            }
+            if (!reordenable) motivos.add("Ningún día tiene dos o más visitas que se puedan reordenar.");
+
+            double metrosVariante = borrador.dias.values().stream().mapToDouble(CriteriosMenosDesplazamientos::metros).sum();
+            if (!borrador.modificada) {
+                return sinMejora("No hay una variante con menos desplazamientos que respete horarios y obligatorios. "
+                        + "Tu itinerario se mantiene sin cambios.", motivos, metrosOriginal, obligatorios);
+            }
+            if (!CriteriosMenosDesplazamientos.mejoraSuficiente(metrosOriginal, metrosVariante)) {
+                motivos.add("Reordenando solo se ahorrarían " + CriteriosMenosDesplazamientos.formatear(Math.max(0, metrosOriginal - metrosVariante))
+                        + ", por debajo del mínimo de " + CriteriosMenosDesplazamientos.formatear(CriteriosMenosDesplazamientos.MEJORA_MINIMA_METROS)
+                        + " y " + Math.round(CriteriosMenosDesplazamientos.MEJORA_MINIMA_PROPORCION * 100) + " % para considerarlo una reducción.");
+                return sinMejora("No hay una variante que reduzca los desplazamientos de forma apreciable. "
+                        + "Tu itinerario se mantiene sin cambios.", motivos, metrosOriginal, obligatorios);
+            }
+            var propuesta = respuesta(borrador);
+            var conflictos = propuesta.propuesta().incidencias().stream().filter(i -> i.nivel() == Nivel.CONFLICTO)
+                    .map(IncidenciaEdicionDto::mensaje).distinct().toList();
+            if (!conflictos.isEmpty()) {
+                conflictos.forEach(c -> motivos.add("Conflicto al reorganizar: " + c));
+                return sinMejora("No hay una variante con menos desplazamientos que respete horarios y obligatorios. "
+                        + "Tu itinerario se mantiene sin cambios.", motivos, metrosOriginal, obligatorios);
+            }
+            estado.borradores.put(viajeId, borrador);
+            while (estado.borradores.size() > 3) estado.borradores.pollFirstEntry();
+            var variante = borrador;
+            var dias = original.dias.keySet().stream().map(fecha -> {
+                var antes = original.visitas.get(fecha).stream().map(v -> v.candidato().lugar().nombre()).toList();
+                var despues = variante.visitas.get(fecha).stream().map(v -> v.candidato().lugar().nombre()).toList();
+                return new VarianteDesplazamientosDto.ComparacionDiaDto(fecha,
+                        CriteriosMenosDesplazamientos.metros(original.dias.get(fecha)),
+                        CriteriosMenosDesplazamientos.metros(variante.dias.get(fecha)), !antes.equals(despues), antes, despues);
+            }).toList();
+            double ahorro = metrosOriginal - metrosVariante;
+            int porcentaje = (int) Math.floor(ahorro * 100 / metrosOriginal);
+            long cambiados = dias.stream().filter(VarianteDesplazamientosDto.ComparacionDiaDto::ordenCambiado).count();
+            var explicacion = "Variante con menos desplazamientos: de " + CriteriosMenosDesplazamientos.formatear(metrosOriginal)
+                    + " a " + CriteriosMenosDesplazamientos.formatear(metrosVariante) + " a pie ("
+                    + CriteriosMenosDesplazamientos.formatear(ahorro) + " menos, un " + porcentaje + " %). "
+                    + "Se reordenan las visitas de " + cambiados + (cambiados == 1 ? " día" : " días")
+                    + " sin cambiarlas de día ni cambiar el restaurante. Se respetan los horarios"
+                    + (obligatorios.isEmpty() ? "" : " y se conservan todos los obligatorios")
+                    + ". El itinerario original se conserva en el historial de versiones.";
+            return new VarianteDesplazamientosDto(true, explicacion, motivos, metrosOriginal, metrosVariante, ahorro,
+                    porcentaje, dias, obligatorios, propuesta);
+        }
+    }
+
+    private static VarianteDesplazamientosDto sinMejora(String explicacion, List<String> motivos, double metrosOriginal,
+            List<String> obligatorios) {
+        return new VarianteDesplazamientosDto(false, explicacion, motivos, metrosOriginal, null, null, null,
+                List.of(), obligatorios, null);
+    }
+
     public EstadoEdicionDto recuperar(UUID usuario, UUID viaje, long revision, HttpSession sesion) {
         contexto.recuperar(usuario, viaje, revision);
         var estado = estado(sesion);

@@ -17,6 +17,7 @@ type Props = {
   onVolver: () => void; onAlbum: () => void; onConfiguracion: () => void
   onActividades: () => void; onEliminar: () => void; onRecargar: () => void
   onRelajar?: () => void
+  onMenosDesplazamientos?: () => void
   onActivarVersion?: (version: ResumenVersionItinerario) => Promise<boolean>
 }
 
@@ -73,6 +74,7 @@ export function DetalleViaje(p: Props) {
       <button className="boton boton-secundario" type="button" disabled={p.ocupado || pendiente} onClick={p.onConfiguracion}>Editar configuración</button>
       <button className="boton boton-acento" type="button" disabled={p.ocupado || pendiente} onClick={p.onActividades}>Editar actividades</button>
       {p.onRelajar && <button className="boton boton-secundario" type="button" disabled={p.ocupado || pendiente} onClick={p.onRelajar}>Crear versión más relajada</button>}
+      {p.onMenosDesplazamientos && <button className="boton boton-secundario" type="button" disabled={p.ocupado || pendiente} onClick={p.onMenosDesplazamientos}>Crear versión con menos desplazamientos</button>}
       <button ref={botonHistorial} className="boton boton-secundario"
         type="button" disabled={p.ocupado || pendiente}
         onClick={() => {
