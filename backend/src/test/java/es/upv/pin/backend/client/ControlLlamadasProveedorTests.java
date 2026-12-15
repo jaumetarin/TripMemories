@@ -32,11 +32,11 @@ class ControlLlamadasProveedorTests {
         var cliente = new GeoapifyClient(builder.build(),"prueba",new LimiteConsultasGeoapify(3,0));
         servidor.expect(method(HttpMethod.GET)).andRespond(withSuccess("{\"features\":[]}",MediaType.APPLICATION_JSON));
         cliente.buscarLugares("valencia","tourism.sights",10);
-        when(limite.reservar(cuenta,"proveedores",120)).thenReturn(60L);
+        when(limite.reservar(cuenta,"proveedores",es.upv.pin.backend.client.ControlLlamadasProveedor.LIMITE_POR_HORA)).thenReturn(60L);
         cliente.buscarLugares("valencia","tourism.sights",10);
         var error=assertThrows(LimiteProveedorException.class,()->cliente.buscarLugares("madrid","tourism.sights",10));
         assertEquals(60L,error.getEsperaSegundos());
-        verify(limite,times(2)).reservar(cuenta,"proveedores",120);
+        verify(limite,times(2)).reservar(cuenta,"proveedores",es.upv.pin.backend.client.ControlLlamadasProveedor.LIMITE_POR_HORA);
         servidor.verify();
     }
     @Test void datosInvalidosYClaveAusenteNoConsumen() {
@@ -51,11 +51,11 @@ class ControlLlamadasProveedorTests {
         var builder = RestClient.builder().baseUrl("https://prueba.test").requestInterceptor(new ControlLlamadasProveedor(limite));
         var servidor = MockRestServiceServer.bindTo(builder).build();
         var cliente = new OpenRouteServiceClient(builder.build(),"prueba");
-        when(limite.reservar(cuenta,"proveedores",120)).thenReturn(30L);
+        when(limite.reservar(cuenta,"proveedores",es.upv.pin.backend.client.ControlLlamadasProveedor.LIMITE_POR_HORA)).thenReturn(30L);
         assertThrows(LimiteProveedorException.class,()->cliente.calcularDesde(
             new es.upv.pin.backend.dto.PuntoRutaDto("a",39.4,-0.3),
             List.of(new es.upv.pin.backend.dto.PuntoRutaDto("b",39.5,-0.4))));
-        verify(limite).reservar(cuenta,"proveedores",120);
+        verify(limite).reservar(cuenta,"proveedores",es.upv.pin.backend.client.ControlLlamadasProveedor.LIMITE_POR_HORA);
         servidor.verify();
     }
     @Test void erroresExternosTambienConsumenUnIntento() {
@@ -64,13 +64,13 @@ class ControlLlamadasProveedorTests {
         var cliente=new GeoapifyClient(builder.build(),"prueba",new LimiteConsultasGeoapify(3,0));
         servidor.expect(method(HttpMethod.GET)).andRespond(withServerError());
         assertThrows(IllegalStateException.class,()->cliente.autocompletar("Madrid"));
-        verify(limite).reservar(cuenta,"proveedores",120); servidor.verify();
+        verify(limite).reservar(cuenta,"proveedores",es.upv.pin.backend.client.ControlLlamadasProveedor.LIMITE_POR_HORA); servidor.verify();
     }
     @Test void agotamientoBloqueaAntesDeEnviarHttp() {
         var builder=RestClient.builder().baseUrl("https://geo.test").requestInterceptor(new ControlLlamadasProveedor(limite));
         var servidor=MockRestServiceServer.bindTo(builder).build();
         var cliente=new GeoapifyClient(builder.build(),"prueba",new LimiteConsultasGeoapify(3,0));
-        when(limite.reservar(cuenta,"proveedores",120)).thenReturn(30L);
+        when(limite.reservar(cuenta,"proveedores",es.upv.pin.backend.client.ControlLlamadasProveedor.LIMITE_POR_HORA)).thenReturn(30L);
         var error=assertThrows(LimiteProveedorException.class,()->cliente.autocompletar("Madrid"));
         assertEquals(30,error.getEsperaSegundos()); servidor.verify();
     }
