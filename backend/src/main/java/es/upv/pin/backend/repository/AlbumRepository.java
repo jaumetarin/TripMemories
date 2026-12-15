@@ -44,6 +44,21 @@ public class AlbumRepository {
                 """).param("usuario",usuario).param("id",id)
                 .query((r,n) -> new FotoPrivada(foto(r),r.getObject("album_id",UUID.class),r.getString("ruta_privada"),r.getString("ruta_miniatura"))).optional();
     }
+    public boolean cambiarLugar(UUID usuario, UUID id, LugarFotoDto lugar) {
+        String clave = lugar == null ? null : java.util.UUID.nameUUIDFromBytes(
+                (lugar.nombre().strip().toLowerCase(java.util.Locale.ROOT) + "|" + lugar.direccion().strip().toLowerCase(java.util.Locale.ROOT))
+                        .getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
+        return jdbc.sql("""
+                UPDATE archivo_multimedia f SET actividad_id=NULL, lugar_id_libre=:clave,
+                    lugar_nombre_libre=:nombre, lugar_direccion=:direccion
+                FROM album a, viaje v
+                WHERE f.album_id=a.id AND a.viaje_id=v.id AND v.usuario_id=:usuario AND f.id=:id
+                    AND f.estado='DISPONIBLE' AND NOT a.eliminando AND NOT v.eliminando_recuerdos
+                """).param("usuario",usuario).param("id",id).param("clave",clave)
+                .param("nombre",lugar == null ? null : lugar.nombre().strip())
+                .param("direccion",lugar == null ? null : lugar.direccion().strip()).update() == 1;
+    }
+
     public void bloquearCuenta(UUID usuario) {
         jdbc.sql("SELECT id FROM usuario WHERE id=:id FOR UPDATE").param("id",usuario).query(UUID.class).single();
     }
@@ -89,7 +104,8 @@ public class AlbumRepository {
     private static FotoDto foto(ResultSet r) throws SQLException {
         return new FotoDto(r.getObject("id",UUID.class),r.getString("nombre_original"),r.getString("mime_type"),
                 r.getLong("bytes_original"),r.getLong("bytes_miniatura"),r.getObject("ancho",Integer.class),
-                r.getObject("alto",Integer.class),r.getString("estado"),r.getObject("subido_en",OffsetDateTime.class).toInstant());
+                r.getObject("alto",Integer.class),r.getString("estado"),r.getObject("subido_en",OffsetDateTime.class).toInstant(),
+                r.getString("lugar_nombre_libre") == null ? null : new LugarFotoDto(r.getString("lugar_nombre_libre"), r.getString("lugar_direccion")));
     }
     public boolean existeAlbumDelViaje(UUID usuario, UUID viaje) {
         return jdbc.sql("""

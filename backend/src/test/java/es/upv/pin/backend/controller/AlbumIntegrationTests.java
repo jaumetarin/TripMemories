@@ -77,6 +77,31 @@ class AlbumIntegrationTests extends PostgresTest {
                 List.of(),false,0,0,List.of(),false);
         return viajes.guardarNuevo(usuario,new GuardarViajeDto("Vacaciones en Valencia"),config,plan);
     }
+    @Test void cambiaYRetiraLugarSinDuplicarNiMoverLaFoto() throws Exception {
+        var foto = subir();
+        String ruta = "/api/fotos/" + foto.id() + "/lugar";
+        mvc.perform(put(ruta).with(user(ajeno)).with(csrf()).contentType("application/json")
+                .content(json.writeValueAsString(new LugarFotoDto("Museo", "Calle Mayor 1, Valencia"))))
+                .andExpect(status().isNotFound());
+        mvc.perform(put(ruta).with(user(propietario)).contentType("application/json")
+                .content(json.writeValueAsString(new LugarFotoDto("Museo", "Calle Mayor 1, Valencia"))))
+                .andExpect(status().isForbidden());
+        for (String nombre : List.of("Museo externo", "Parque nuevo")) {
+            mvc.perform(put(ruta).with(user(propietario)).with(csrf()).contentType("application/json")
+                    .content(json.writeValueAsString(new LugarFotoDto(nombre, "Calle Mayor 1, Valencia"))))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.lugar.nombre").value(nombre))
+                    .andExpect(jsonPath("$.id").value(foto.id().toString()));
+        }
+        assertEquals(1, albumes.fotos(propietario.getId(),album).size());
+        mvc.perform(delete(ruta).with(user(propietario)).with(csrf()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.lugar").isEmpty());
+        mvc.perform(get("/api/fotos/"+foto.id()+"/contenido").with(user(propietario)))
+                .andExpect(status().isOk()).andExpect(content().bytes(imagen));
+        mvc.perform(put(ruta).with(user(propietario)).with(csrf()).contentType("application/json")
+                .content("{\"nombre\":\" \",\"direccion\":\" \"}"))
+                .andExpect(status().isBadRequest());
+    }
+
     private ResultActions subir(UUID destino, byte[] bytes) throws Exception {
         return mvc.perform(multipart("/api/albumes/"+destino+"/fotos")
                 .file(new MockMultipartFile("foto","foto.png","image/png",bytes)).with(user(propietario)).with(csrf()));

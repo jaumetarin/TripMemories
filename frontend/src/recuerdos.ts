@@ -6,7 +6,7 @@ export interface Album {
 }
 export interface Foto {
   id: string; nombre: string; mime: string; bytesOriginal: number; bytesMiniatura: number
-  ancho: number; alto: number; estado: 'PENDIENTE' | 'DISPONIBLE' | 'ERROR' | 'ELIMINANDO'; subidaEn: string
+  ancho: number; alto: number; estado: 'PENDIENTE' | 'DISPONIBLE' | 'ERROR' | 'ELIMINANDO'; subidaEn: string; lugar?: { nombre: string; direccion: string | null } | null
 }
 export interface ContenidoAlbum {
   album: Album; fotos: Foto[]; bytesUsados: number
@@ -24,6 +24,8 @@ function esAlbum(x: unknown): x is Album {
 }
 function esFoto(x: unknown): x is Foto {
   return objeto(x) && esId(x.id) && typeof x.nombre === 'string' && ['image/jpeg','image/png'].includes(String(x.mime))
+    && (x.lugar == null || objeto(x.lugar) && typeof x.lugar.nombre === 'string'
+      && (x.lugar.direccion === null || typeof x.lugar.direccion === 'string'))
     && numero(x.bytesOriginal) && numero(x.bytesMiniatura) && numero(x.ancho) && numero(x.alto)
     && ['PENDIENTE','DISPONIBLE','ERROR','ELIMINANDO'].includes(String(x.estado)) && typeof x.subidaEn === 'string'
 }
@@ -73,4 +75,15 @@ export async function descargarFoto(foto: Foto, signal: AbortSignal): Promise<vo
   const enlace = document.createElement('a'), url = URL.createObjectURL(archivo)
   enlace.href=url; enlace.download=foto.nombre; enlace.click()
   setTimeout(() => URL.revokeObjectURL(url),1000)
+}
+
+
+export async function cambiarLugarFoto(id: string, lugar: Foto['lugar'], signal: AbortSignal): Promise<Foto> {
+  const datos = await leer(await peticionApi('/api/fotos/' + encodeURIComponent(id) + '/lugar', {
+    method: lugar ? 'PUT' : 'DELETE', signal,
+    headers: lugar ? { 'Content-Type': 'application/json' } : {},
+    body: lugar ? JSON.stringify(lugar) : undefined,
+  }))
+  if (!esFoto(datos)) throw new Error('No se ha podido confirmar el lugar. Actualiza el álbum.')
+  return datos
 }

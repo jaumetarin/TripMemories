@@ -102,6 +102,15 @@ public class AlbumService {
             return new ArchivoFoto(recurso,miniatura?"miniatura.jpg":foto.datos().nombre(),miniatura?"image/jpeg":foto.datos().mime(),bytes);
         } catch (Exception e) { throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"No se puede leer esta foto en este momento. Reintenta más tarde."); }
     }
+    public FotoDto cambiarLugar(UUID usuario, UUID id, LugarFotoDto lugar) {
+        return transacciones.execute(tx -> {
+            albumes.bloquearCuenta(usuario);
+            if (!albumes.cambiarLugar(usuario,id,lugar))
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND,"La foto no está disponible para cambiar su lugar.");
+            return foto(usuario,id).datos();
+        });
+    }
+
     public void eliminar(UUID usuario, UUID id) {
         var pendiente=transacciones.execute(tx -> {
             albumes.bloquearCuenta(usuario);

@@ -1,3 +1,4 @@
+import { LugarFoto } from '../components/LugarFoto'
 import { useEffect, useRef, useState } from 'react'
 import type { SubmitEvent } from 'react'
 import { Aviso } from '../components/Aviso'
@@ -15,8 +16,8 @@ function ImagenFoto({ foto, portada = false }: { foto: Foto | { id: string; nomb
   return fallida ? <span className="recuerdo-sin-imagen">No se puede cargar la foto. Actualiza el álbum.</span>
     : <img src={urlMiniatura(foto.id)} alt={portada ? '' : foto.nombre} loading="lazy" onError={() => setFallida(true)} />
 }
-function VisorFoto({ foto, onCerrar, onEliminar, anterior, siguiente }: {
-  foto: Foto; onCerrar: () => void; onEliminar: () => void; anterior?: () => void; siguiente?: () => void
+function VisorFoto({ foto, onCerrar, onEliminar, onLugar, anterior, siguiente }: {
+  foto: Foto; onCerrar: () => void; onEliminar: () => void; onLugar: (foto: Foto) => void; anterior?: () => void; siguiente?: () => void
 }) {
   const dialogo = useRef<HTMLDialogElement>(null)
   const peticion = useRef<AbortController | null>(null)
@@ -44,6 +45,7 @@ function VisorFoto({ foto, onCerrar, onEliminar, anterior, siguiente }: {
       {fallida ? <p role="alert">No se ha podido abrir esta foto. Cierra el visor y actualiza el álbum.</p>
         : <img src={urlOriginal(foto.id)} alt={foto.nombre} style={{ visibility: cargando ? 'hidden' : undefined }} onLoad={() => setCargando(false)} onError={() => { setFallida(true); setCargando(false) }} />}
     </div>
+    <LugarFoto foto={foto} onGuardar={onLugar} />
     <div className="visor-acciones"><button className="boton" type="button" disabled={!anterior || descargando} onClick={anterior}>← Anterior</button>
       <button className="boton" type="button" disabled={!siguiente || descargando} onClick={siguiente}>Siguiente →</button>
       <button className="boton recuerdo-peligro" type="button" disabled={descargando} onClick={onEliminar}>Eliminar foto</button>
@@ -250,7 +252,7 @@ export function MisRecuerdos({ viajeInicialId, onVerViajes }: Props) {
         <div className="album-descripcion"><h2><Icon name="ubicacion" />{a.destino || a.titulo}<Icon name="sumar" /></h2><span className="etiqueta-viaje">{a.viajeEliminado ? 'Viaje eliminado: ' : 'Viaje: '}{a.viajeTitulo}</span><p className="album-fechas">{fecha(a.fechaInicio)}{a.fechaFin !== a.fechaInicio && ` — ${fecha(a.fechaFin)}`}</p><span>{a.eliminando ? 'Eliminación pendiente' : `${a.fotos} ${a.fotos === 1 ? 'foto' : 'fotos'} · Álbum privado`}</span></div></button>
         <button className="boton recuerdo-peligro album-borrar" type="button" disabled={ocupado} onClick={() => confirmarAlbum(a)} aria-label={`${a.eliminando ? 'Reintentar eliminación del álbum' : 'Eliminar álbum'} de ${a.viajeTitulo}`}>
           {a.eliminando ? 'Reintentar eliminación' : 'Eliminar álbum'}</button></li>)}</ul>}
-    {foto && <VisorFoto key={foto.id} foto={foto} onCerrar={() => setSeleccion(null)} onEliminar={() => { setBorrando(foto); setErrorBorrado('') }}
+    {foto && <VisorFoto key={foto.id} foto={foto} onLugar={actualizada => setContenido(actual => actual ? { ...actual, fotos: actual.fotos.map(f => f.id === actualizada.id ? actualizada : f) } : actual)} onCerrar={() => setSeleccion(null)} onEliminar={() => { setBorrando(foto); setErrorBorrado('') }}
       anterior={indice > 0 ? () => setSeleccion(disponibles[indice-1].id) : undefined} siguiente={indice < disponibles.length-1 ? () => setSeleccion(disponibles[indice+1].id) : undefined} />}
     {borrando && <ConfirmarBorrado foto={borrando} ocupado={ocupado} error={errorBorrado} onCancelar={() => setBorrando(null)} onConfirmar={() => void borrar()} />}
     {borrandoAlbum && <ConfirmarEliminarAlbum album={borrandoAlbum} ocupado={ocupado} error={errorAlbum} onCancelar={() => setBorrandoAlbum(null)} onConfirmar={() => void borrarAlbum()} />}

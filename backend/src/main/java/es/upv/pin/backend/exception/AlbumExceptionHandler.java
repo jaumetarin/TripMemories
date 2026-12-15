@@ -19,6 +19,12 @@ public class AlbumExceptionHandler {
                 ? "No se puede completar la operación del álbum." : error.getReason());
     }
 
+    @ExceptionHandler({org.springframework.web.bind.MethodArgumentNotValidException.class,
+            org.springframework.http.converter.HttpMessageNotReadableException.class})
+    ResponseEntity<Map<String,String>> lugarInvalido() {
+        return respuesta(400,"Indica un nombre de hasta 200 caracteres y una dirección de hasta 500 caracteres.");
+    }
+
     @ExceptionHandler(IllegalArgumentException.class)
     ResponseEntity<Map<String,String>> datosInvalidos(IllegalArgumentException error) {
         return respuesta(400, error.getMessage() == null ? "Revisa los datos de la foto." : error.getMessage());

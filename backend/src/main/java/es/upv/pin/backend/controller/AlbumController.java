@@ -55,6 +55,16 @@ public class AlbumController {
                 .contentLength(foto.bytes()).header(HttpHeaders.CONTENT_DISPOSITION,disposicion.filename(foto.nombre(),StandardCharsets.UTF_8).build().toString())
                 .body(foto.recurso());
     }
+    @PutMapping("/fotos/{id}/lugar")
+    public ResponseEntity<FotoDto> cambiarLugar(@PathVariable UUID id,
+            @jakarta.validation.Valid @RequestBody LugarFotoDto lugar,
+            @AuthenticationPrincipal UsuarioAutenticado usuario) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(servicio.cambiarLugar(usuario.getId(),id,lugar));
+    }
+    @DeleteMapping("/fotos/{id}/lugar")
+    public ResponseEntity<FotoDto> quitarLugar(@PathVariable UUID id, @AuthenticationPrincipal UsuarioAutenticado usuario) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(servicio.cambiarLugar(usuario.getId(),id,null));
+    }
     @DeleteMapping("/fotos/{id}")
     public ResponseEntity<Void> eliminar(@PathVariable UUID id,@AuthenticationPrincipal UsuarioAutenticado usuario) {
         servicio.eliminar(usuario.getId(),id);
