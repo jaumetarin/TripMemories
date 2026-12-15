@@ -578,8 +578,9 @@ public class EdicionItinerarioService {
             if (mensaje.startsWith(prefijoHorario) && resultado.stream().anyMatch(i ->
                     i.codigo() == Codigo.HORARIO_INCOMPATIBLE
                             && mensaje.substring(prefijoHorario.length()).equals(i.lugarId()))) continue;
+            String lugar = lugarDelMensaje(mensaje, borrador);
             resultado.add(new IncidenciaEdicionDto(
-                    Nivel.CONFLICTO, Codigo.PLAN_INCONSISTENTE, null, null, null, mensaje));
+                    Nivel.CONFLICTO, Codigo.PLAN_INCONSISTENTE, null, null, lugar, legible(mensaje, borrador)));
         }
         for (var seleccion : borrador.base.configuracion().selecciones()) {
             if (seleccion.estado() != EstadoLugar.OBLIGATORIO) continue;
@@ -591,6 +592,46 @@ public class EdicionItinerarioService {
                     + "» ya no está incluido. Su prioridad se conserva; confirma este incumplimiento si deseas guardar."));
         }
         return List.copyOf(resultado);
+    }
+
+    /**
+     * Los mensajes del validador terminan en el identificador interno del lugar («…: 510f1f…»).
+     * Para el usuario se sustituye por el nombre del sitio; si no se conoce, se deja el texto sin el identificador.
+     */
+    private static String legible(String mensaje, Borrador borrador) {
+        return legible(mensaje, id -> nombreLugar(id, borrador));
+    }
+
+    static String legible(String mensaje, java.util.function.Function<String, String> nombres) {
+        var id = idFinal(mensaje);
+        if (id == null) return mensaje;
+        var nombre = nombres.apply(id);
+        String prefijo = mensaje.substring(0, mensaje.length() - id.length() - 2);
+        return nombre != null ? prefijo + ": «" + nombre + "»" : prefijo + " en uno de los lugares";
+    }
+
+    private static String lugarDelMensaje(String mensaje, Borrador borrador) {
+        var id = idFinal(mensaje);
+        return id != null && nombreLugar(id, borrador) != null ? id : null;
+    }
+
+    private static String idFinal(String mensaje) {
+        int separador = mensaje.lastIndexOf(": ");
+        if (separador < 0) return null;
+        String id = mensaje.substring(separador + 2);
+        return id.isBlank() || id.contains(" ") ? null : id;
+    }
+
+    private static String nombreLugar(String id, Borrador borrador) {
+        var lugar = java.util.stream.Stream.concat(
+                        java.util.stream.Stream.concat(borrador.visitas.values().stream().flatMap(List::stream),
+                                borrador.eliminadas.values().stream().map(Eliminada::visita)).map(v -> v.candidato().lugar()),
+                        borrador.base.itinerario().candidatos().stream().map(CandidatoEvaluadoDto::lugar))
+                .filter(l -> l != null && id.equals(l.id())).map(LugarDto::nombre).filter(Objects::nonNull).findFirst();
+        // El validador también señala restaurantes, que no están entre las visitas ni los candidatos.
+        return lugar.or(() -> borrador.dias.values().stream().flatMap(d -> d.bloques().stream())
+                .map(BloqueItinerarioDto::restaurante).filter(r -> r != null && id.equals(r.id()))
+                .map(OpcionComidaDto::nombre).filter(Objects::nonNull).findFirst()).orElse(null);
     }
 
     public ViajeGuardadoDto paraTrazados(UUID usuario, UUID viaje, UUID propuesta, long revision, HttpSession sesion) {
