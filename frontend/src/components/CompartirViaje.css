@@ -1,0 +1,10 @@
+.compartir-viaje { max-width: 62rem; margin: 0 auto; padding: 1.5rem 0; }
+.compartir-viaje h2 { margin-top: 1.5rem; }
+.compartir-privacidad { background: #edf5f2; border: 1px solid #c9ded6; padding: 1rem 1.25rem; border-radius: 1rem; margin: 1.5rem 0; }
+.compartir-privacidad p { margin-bottom: 0; }
+.compartir-viaje label { display: block; font-weight: 600; margin-bottom: .5rem; }
+.compartir-viaje select, .compartir-viaje input { width: 100%; padding: .8rem; border: 1px solid #c9d4ce; border-radius: .6rem; background: white; color: #17251e; min-height: 2.75rem; }
+.compartir-acciones { display: flex; flex-wrap: wrap; gap: .75rem; margin: 1rem 0; }
+.compartir-enlaces { list-style: none; padding: 0; }
+.compartir-enlaces li { background: white; border: 1px solid #dce4de; border-radius: 1rem; padding: 1.25rem; margin-bottom: 1rem; }
+.compartir-enlaces li > span { display: inline-block; margin-left: .5rem; padding: .2rem .6rem; background: #edf5f2; border-radius: 1rem; }

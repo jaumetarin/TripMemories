@@ -8,6 +8,7 @@ import ItinerarioPorDias from './ItinerarioPorDias'
 import { CandidatosLugares } from './CandidatosLugares'
 import { HistorialVersiones } from './HistorialVersiones'
 import { ConsultaVersionItinerario } from './ConsultaVersionItinerario'
+import { CompartirViaje } from './CompartirViaje'
 import '../pages/ResultadoItinerario.css'
 import './DetalleViaje.css'
 
@@ -24,6 +25,7 @@ type Props = {
 export function DetalleViaje(p: Props) {
   const [vista, setVista] = useState<'plan' | 'candidatos'>('plan')
   const [historialAbierto, setHistorialAbierto] = useState(false)
+  const [compartiendo, setCompartiendo] = useState(false)
   const [versionConsultada, setVersionConsultada] = useState<string | null>(null)
   const botonHistorial = useRef<HTMLButtonElement>(null)
   const pendiente = p.titulo.trim() !== p.viaje.resumen.titulo
@@ -46,6 +48,8 @@ export function DetalleViaje(p: Props) {
 
     if (activado) cerrarHistorial()
   }
+
+  if (compartiendo) return <CompartirViaje key={p.viaje.resumen.id} viajeId={p.viaje.resumen.id} onVolver={() => setCompartiendo(false)} />
 
   if (historialAbierto) {
     return versionConsultada
@@ -70,6 +74,7 @@ export function DetalleViaje(p: Props) {
   return <div className="resultado-itinerario detalle-viaje">
     <button className="detalle-volver" type="button" disabled={p.ocupado} onClick={p.onVolver}>← Volver a Mis viajes</button>
     <div className="detalle-barra" aria-label="Acciones del viaje">
+      <button className="boton boton-secundario" type="button" disabled={p.ocupado || pendiente} onClick={() => setCompartiendo(true)}>Compartir itinerario</button>
       <button className="boton boton-secundario" type="button" disabled={p.ocupado} onClick={p.onAlbum}>Ver álbum y añadir fotos</button>
       <button className="boton boton-secundario" type="button" disabled={p.ocupado || pendiente} onClick={p.onConfiguracion}>Editar configuración</button>
       <button className="boton boton-acento" type="button" disabled={p.ocupado || pendiente} onClick={p.onActividades}>Editar actividades</button>
