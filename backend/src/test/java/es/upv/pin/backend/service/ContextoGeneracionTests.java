@@ -18,7 +18,7 @@ class ContextoGeneracionTests {
  @Test void generacionConservaCuentaYBloqueaGeoapifyConCuotaAgotada() {
   var limite=mock(LimiteProveedorService.class);
   var usuario=mock(UsuarioAutenticado.class); var id=UUID.randomUUID(); when(usuario.getId()).thenReturn(id);
-  when(limite.reservar(id,"proveedores",120)).thenReturn(60L);
+  when(limite.reservar(id,"proveedores",es.upv.pin.backend.client.ControlLlamadasProveedor.LIMITE_POR_HORA)).thenReturn(60L);
   SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(usuario,null,List.of()));
   try {
    var builder=RestClient.builder().baseUrl("https://prueba.test").requestInterceptor(new ControlLlamadasProveedor(limite));
@@ -33,7 +33,7 @@ class ContextoGeneracionTests {
    when(preparacion.preparar(entrada)).thenAnswer(inv->{assertSame(usuario,SecurityContextHolder.getContext().getAuthentication().getPrincipal()); geo.autocompletar("Madrid");return List.of();});
    var servicio=new EvaluacionCandidatosService(config,preparacion,mock(AiProvider.class),mock(ResearchProvider.class),120);
    assertThrows(es.upv.pin.backend.exception.LimiteProveedorException.class,()->servicio.evaluar(entrada));
-   verify(limite).reservar(id,"proveedores",120);servidor.verify();
+   verify(limite).reservar(id,"proveedores",es.upv.pin.backend.client.ControlLlamadasProveedor.LIMITE_POR_HORA);servidor.verify();
   } finally {SecurityContextHolder.clearContext();}
  }
 }

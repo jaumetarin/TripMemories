@@ -140,3 +140,36 @@ export async function solicitarVarianteRelajada(viaje: string, revision: number,
   if (!esVariante(datos)) throw new Error('La variante recibida no es válida. El viaje guardado se conserva.')
   return datos
 }
+
+export interface ComparacionDistanciaDia {
+  fecha: string; metrosOriginal: number; metrosVariante: number
+  ordenCambiado: boolean; ordenOriginal: string[]; ordenVariante: string[]
+}
+/** UT38: si no es viable no llegan cifras de la variante, para no anunciar ninguna reducción. */
+export interface VarianteDesplazamientos {
+  viable: boolean
+  explicacion: string
+  motivos: string[]
+  metrosOriginal: number
+  metrosVariante: number | null
+  ahorroMetros: number | null
+  ahorroPorcentaje: number | null
+  dias: ComparacionDistanciaDia[]
+  obligatoriosConservados: string[]
+  propuesta: EstadoEdicion | null
+}
+function numero(x: unknown): x is number { return typeof x === 'number' && Number.isFinite(x) && x >= 0 }
+function esVarianteDesplazamientos(x: unknown): x is VarianteDesplazamientos {
+  if (!objeto(x) || typeof x.viable !== 'boolean' || typeof x.explicacion !== 'string' || !textos(x.motivos)
+    || !textos(x.obligatoriosConservados) || !numero(x.metrosOriginal) || !Array.isArray(x.dias)) return false
+  if (!x.dias.every(d => objeto(d) && typeof d.fecha === 'string' && fecha.test(d.fecha) && numero(d.metrosOriginal)
+    && numero(d.metrosVariante) && typeof d.ordenCambiado === 'boolean' && textos(d.ordenOriginal) && textos(d.ordenVariante))) return false
+  if (!x.viable) return x.propuesta === null && x.metrosVariante === null && x.ahorroMetros === null && x.ahorroPorcentaje === null
+  return esEstado(x.propuesta) && numero(x.metrosVariante) && numero(x.ahorroMetros) && entero(x.ahorroPorcentaje)
+    && x.metrosVariante < x.metrosOriginal
+}
+export async function solicitarMenosDesplazamientos(viaje: string, revision: number, signal: AbortSignal): Promise<VarianteDesplazamientos> {
+  const datos = await enviar(viaje, 'menos-desplazamientos', { revision }, signal)
+  if (!esVarianteDesplazamientos(datos)) throw new Error('La variante recibida no es válida. El viaje guardado se conserva.')
+  return datos
+}

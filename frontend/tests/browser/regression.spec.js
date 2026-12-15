@@ -1197,3 +1197,124 @@ test('variante relajada: compara, guarda una nueva versión y conserva el origin
   await expect(versiones.nth(1)).toContainText('Anterior')
   await expect(versiones.nth(1)).not.toContainText('Variante relajada')
 })
+
+// UT38 · Escenario 1: no hay mejora viable; se explica y no se anuncia ninguna reducción.
+test('menos desplazamientos: sin mejora explica el motivo, no anuncia reducción y mantiene el original', async ({ page }) => {
+  const guardados = []
+  await page.route('**/api/viajes', route => route.fulfill({ json: [summary] }))
+  await page.route(`**/api/viajes/${id}`, route => route.fulfill({ json: trip }))
+  await page.route(`**/api/viajes/${id}/trazados`, route =>
+    route.fulfill({ json: { dia: itinerary.dias[0].fecha, tramos: [], reintentarDesde: null } }))
+  await page.route(`**/api/viajes/${id}/edicion/**`, route => {
+    if (route.request().url().endsWith('/guardar')) guardados.push(route.request().postDataJSON())
+    return route.fulfill({ json: {
+      viable: false,
+      explicacion: 'No hay una variante con menos desplazamientos que respete horarios y obligatorios. Tu itinerario se mantiene sin cambios.',
+      motivos: ['El 2027-12-12 tiene un orden más cercano, pero incumpliría horarios o la disponibilidad (Esta visita no cabe en el día manteniendo el orden elegido.), así que conserva su orden.'],
+      metrosOriginal: 2400, metrosVariante: null, ahorroMetros: null, ahorroPorcentaje: null,
+      dias: [], obligatoriosConservados: ['Visita 1'], propuesta: null,
+    } })
+  })
+  await open(page, 'viajes')
+  await page.getByRole('button', { name: 'Abrir itinerario: Valencia de prueba', exact: true }).click()
+  await page.getByRole('button', { name: 'Crear versión con menos desplazamientos', exact: true }).click()
+  await expect(page.getByText(/Tu itinerario se mantiene sin cambios/)).toBeVisible()
+  await expect(page.getByText(/incumpliría horarios/)).toBeVisible()
+  await expect(page.getByText('Recorrido actual:')).toContainText('2,4 km')
+  await expect(page.locator('.variante-resumen')).toHaveCount(0)
+  await expect(page.getByText(/menos\)/)).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Guardar como variante' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Mantener el original', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Crear versión con menos desplazamientos', exact: true })).toBeVisible()
+  expect(guardados).toEqual([])
+})
+
+// UT38 · Defensa: aunque llegara una respuesta "viable" con un recorrido igual, no se anuncia como reducido.
+test('menos desplazamientos: un recorrido igual al original nunca se presenta como reducido', async ({ page }) => {
+  await page.route('**/api/viajes', route => route.fulfill({ json: [summary] }))
+  await page.route(`**/api/viajes/${id}`, route => route.fulfill({ json: trip }))
+  await page.route(`**/api/viajes/${id}/trazados`, route =>
+    route.fulfill({ json: { dia: itinerary.dias[0].fecha, tramos: [], reintentarDesde: null } }))
+  await page.route(`**/api/viajes/${id}/edicion/**`, route => route.fulfill({ json: {
+    viable: true, explicacion: 'Variante con menos desplazamientos', motivos: [],
+    metrosOriginal: 2400, metrosVariante: 2400, ahorroMetros: 0, ahorroPorcentaje: 0,
+    dias: [], obligatoriosConservados: [], propuesta: { ...structuredClone(editState), modificada: true },
+  } }))
+  await open(page, 'viajes')
+  await page.getByRole('button', { name: 'Abrir itinerario: Valencia de prueba', exact: true }).click()
+  await page.getByRole('button', { name: 'Crear versión con menos desplazamientos', exact: true }).click()
+  await expect(page.getByText(/La variante recibida no es válida/)).toBeVisible()
+  await expect(page.locator('.variante-resumen')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Guardar como variante' })).toHaveCount(0)
+})
+
+// UT38 · Escenario 2: hay un recorrido mejorable; se comparan km, se guarda como variante y el historial la etiqueta.
+test('menos desplazamientos: compara la distancia, guarda una nueva versión y conserva el original', async ({ page }) => {
+  let guardada = false
+  const peticiones = []
+  const variante = structuredClone(editState)
+  variante.modificada = true
+  const horario = nombre => ({ nivel: 'AVISO', codigo: 'HORARIO_NO_CONFIRMADO', dia: '2027-12-12', actividadId: null,
+    lugarId: nombre, mensaje: `Confirma el horario de «${nombre}» antes de ir.` })
+  variante.propuesta.incidencias = [horario('Visita 1'), horario('Visita 2'), horario('Visita 1')]
+  variante.propuesta.puedeGuardar = true
+  const actual = structuredClone(trip)
+  await page.route('**/api/viajes', route => route.fulfill({ json: [{ ...summary, revision: guardada ? 2 : 1 }] }))
+  await page.route(`**/api/viajes/${id}`, route => route.fulfill({ json: guardada
+    ? { ...actual, resumen: { ...summary, revision: 2 }, itinerario: variante.propuesta.itinerario } : actual }))
+  await page.route(`**/api/viajes/${id}/trazados`, route =>
+    route.fulfill({ json: { dia: itinerary.dias[0].fecha, tramos: [], reintentarDesde: null } }))
+  await page.route(`**/api/viajes/${id}/versiones`, route => route.fulfill({ json: guardada
+    ? [{ id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', version: 2, actual: true, etiqueta: 'Menos desplazamientos' },
+       { id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', version: 1, actual: false, etiqueta: null }]
+    : [{ id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', version: 1, actual: true, etiqueta: null }] }))
+  await page.route(`**/api/viajes/${id}/edicion/**`, route => {
+    peticiones.push({ url: route.request().url().split('/edicion/')[1], cuerpo: route.request().postDataJSON() })
+    if (route.request().url().endsWith('/guardar')) { guardada = true; return route.fulfill({ json: { id, revision: 2 } }) }
+    return route.fulfill({ json: {
+      viable: true,
+      explicacion: 'Variante con menos desplazamientos: de 4,2 km a 2,6 km a pie (1,6 km menos, un 38 %). Se reordenan las visitas de 1 día sin cambiarlas de día ni cambiar el restaurante. Se respetan los horarios y se conservan todos los obligatorios. El itinerario original se conserva en el historial de versiones.',
+      motivos: ['El 13 de diciembre conserva su orden: con el orden más corto, «Visita 4» quedaría fuera de su horario.'],
+      metrosOriginal: 4200, metrosVariante: 2600, ahorroMetros: 1600, ahorroPorcentaje: 38,
+      dias: [{ fecha: '2027-12-12', metrosOriginal: 4200, metrosVariante: 2600, ordenCambiado: true,
+        ordenOriginal: ['Visita 1', 'Visita 3', 'Visita 2'], ordenVariante: ['Visita 1', 'Visita 2', 'Visita 3'] }],
+      obligatoriosConservados: ['Visita 1'],
+      propuesta: variante,
+    } })
+  })
+  await open(page, 'viajes')
+  await page.getByRole('button', { name: 'Abrir itinerario: Valencia de prueba', exact: true }).click()
+  await page.getByRole('button', { name: 'Crear versión con menos desplazamientos', exact: true }).click()
+  const resumen = page.locator('.variante-resumen')
+  await expect(resumen).toContainText('4,2 km')
+  await expect(resumen).toContainText('2,6 km')
+  await expect(resumen).toContainText('−1,6 km')
+  await expect(resumen).toContainText('38 % menos')
+  await expect(resumen).toContainText('1 obligatorio conservado')
+  // Los horarios sin confirmar se agrupan en un solo aviso, sin duplicados y plegados.
+  const avisoHorarios = page.locator('.variante-avisos summary')
+  await expect(avisoHorarios).toHaveText('2 sitios tienen el horario sin confirmar. Revísalos antes de ir.')
+  await expect(page.getByText('Confirma el horario de', { exact: false })).toHaveCount(0)
+  await expect(page.locator('.variante-sin-cambios summary')).toHaveText('1 día mantiene su orden')
+  await expect(page.getByText(/quedaría fuera de su horario/)).toBeHidden()
+  // Las cifras y los botones van antes que el detalle.
+  const guardar = page.getByRole('button', { name: 'Guardar como variante', exact: true })
+  await expect(guardar).toBeDisabled()
+  const posicionBoton = await guardar.boundingBox()
+  const posicionDetalle = await page.locator('.variante-sin-cambios').boundingBox()
+  expect(posicionBoton.y).toBeLessThan(posicionDetalle.y)
+  await page.getByLabel('He revisado los avisos').check()
+  await expect(page.locator('.variante-tabla')).toContainText('4,2 km → 2,6 km')
+  await expect(page.locator('.variante-tabla')).toContainText('Visita 1 → Visita 2 → Visita 3')
+  await page.getByRole('button', { name: 'Original', exact: true }).click()
+  await page.getByRole('button', { name: 'Guardar como variante', exact: true }).click()
+  await expect(page.getByText(/Versión con menos desplazamientos guardada/)).toBeVisible()
+  expect(peticiones.map(p => p.url)).toEqual(['menos-desplazamientos', `${proposalId}/guardar`])
+  expect(peticiones[0].cuerpo).toEqual({ revision: 1 })
+  await page.getByRole('button', { name: 'Abrir itinerario: Valencia de prueba', exact: true }).click()
+  await page.getByRole('button', { name: 'Historial de versiones', exact: true }).click()
+  const versiones = page.locator('.historial-versiones-lista > li')
+  await expect(versiones).toHaveCount(2)
+  await expect(versiones.nth(0)).toContainText('Menos desplazamientos')
+  await expect(versiones.nth(1)).not.toContainText('Menos desplazamientos')
+})

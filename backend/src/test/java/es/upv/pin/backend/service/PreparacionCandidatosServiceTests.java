@@ -664,7 +664,7 @@ class PreparacionCandidatosServiceTests {
             var real=new PreparacionCandidatosService(new GeoapifyClient(builder.build(),"prueba"),
                     new ConfiguracionItinerarioService(new FechaHoraService(java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T12:00:00Z"), java.time.ZoneOffset.UTC)),new PreferenciasService()),clasificacion);
             real.muestraInicial(configuracion("\"ARTE_MUSEOS\"", ""));
-            org.mockito.Mockito.verify(limite,org.mockito.Mockito.atLeastOnce()).reservar(cuenta,"proveedores",120);
+            org.mockito.Mockito.verify(limite,org.mockito.Mockito.atLeastOnce()).reservar(cuenta,"proveedores",es.upv.pin.backend.client.ControlLlamadasProveedor.LIMITE_POR_HORA);
             servidor.verify();
         } finally { org.springframework.security.core.context.SecurityContextHolder.clearContext(); }
     }
