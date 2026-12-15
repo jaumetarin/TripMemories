@@ -221,6 +221,7 @@ public class EdicionItinerarioService {
             var motivos = new ArrayList<String>();
             var borrador = inicial(usuario, base, CriteriosMenosDesplazamientos.ETIQUETA);
             boolean reordenable = false;
+            int diasSinRutas = 0;
             for (var fecha : original.visitas.keySet()) {
                 var lista = original.visitas.get(fecha);
                 var diaOriginal = original.dias.get(fecha);
@@ -235,6 +236,15 @@ public class EdicionItinerarioService {
                     motivos.add("El " + fecha + " ya sigue el orden más cercano entre sus visitas.");
                     continue;
                 }
+                // Una sola consulta con todas las rutas del día, en lugar de una por punto de salida y orden.
+                var puntos = new ArrayList<PuntoRutaDto>();
+                puntos.add(new PuntoRutaDto("referencia:inicio", latitud, longitud));
+                lista.forEach(v -> puntos.add(new PuntoRutaDto(v.candidato().lugar().id(),
+                        v.candidato().lugar().latitud(), v.candidato().lugar().longitud())));
+                diaOriginal.bloques().stream().filter(b -> b.tipo() == TipoBloqueItinerario.COMIDA && b.restaurante() != null)
+                        .findFirst().ifPresent(b -> puntos.add(new PuntoRutaDto(b.restaurante().id(),
+                                b.restaurante().latitud(), b.restaurante().longitud())));
+                rutas.precargar(puntos, sesion);
                 double metrosDia = CriteriosMenosDesplazamientos.metros(diaOriginal);
                 Borrador mejor = null;
                 double mejorMetros = metrosDia;
@@ -248,9 +258,12 @@ public class EdicionItinerarioService {
                     var dia = prueba.dias.get(fecha);
                     var incidencias = prueba.incidencias.getOrDefault(fecha, List.of());
                     if (incidencias.stream().anyMatch(i -> i.codigo() == Codigo.CONSULTA_RUTAS_FALLIDA)) {
-                        return sinMejora("No se ha podido comparar el recorrido porque el servicio de rutas no respondió. "
-                                + "No se ha cambiado nada y tu itinerario se mantiene; puedes volver a intentarlo.",
-                                List.of(), metrosOriginal, obligatorios);
+                        // Un fallo puntual no descarta las mejoras de otros días: este día conserva su orden.
+                        if (mejor == null) {
+                            diasSinRutas++;
+                            motivoDia = "El " + fecha + " no se pudo comprobar porque el servicio de rutas no respondió, así que conserva su orden.";
+                        }
+                        break;
                     }
                     var conflictos = new ArrayList<String>(incidencias.stream().filter(i -> i.nivel() == Nivel.CONFLICTO)
                             .map(IncidenciaEdicionDto::mensaje).toList());
@@ -276,6 +289,11 @@ public class EdicionItinerarioService {
             if (!reordenable) motivos.add("Ningún día tiene dos o más visitas que se puedan reordenar.");
 
             double metrosVariante = borrador.dias.values().stream().mapToDouble(CriteriosMenosDesplazamientos::metros).sum();
+            if (!borrador.modificada && diasSinRutas > 0) {
+                return sinMejora("No se ha podido comparar el recorrido porque el servicio de rutas no respondió. "
+                        + "No se ha cambiado nada y tu itinerario se mantiene; puedes volver a intentarlo en un minuto.",
+                        motivos, metrosOriginal, obligatorios);
+            }
             if (!borrador.modificada) {
                 return sinMejora("No hay una variante con menos desplazamientos que respete horarios y obligatorios. "
                         + "Tu itinerario se mantiene sin cambios.", motivos, metrosOriginal, obligatorios);

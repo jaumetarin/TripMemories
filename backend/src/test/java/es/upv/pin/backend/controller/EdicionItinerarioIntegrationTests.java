@@ -793,6 +793,27 @@ class EdicionItinerarioIntegrationTests extends PostgresTest {
                 ids(consultas.recuperarVersion(usuario, viaje, UUID.fromString(original)).itinerario()));
     }
 
+    // UT38: todas las rutas de un día se piden en una sola consulta, para no superar el límite por minuto del proveedor.
+    @Test void menosDesplazamientosPideLasRutasDeCadaDiaEnUnaSolaConsulta() throws Exception {
+        var cerca = candidato("cerca", "Torre Cercana", "24/7", 39.471, -0.370, CostLevel.FREE);
+        var lejos = candidato("lejos2", "Mirador Lejano", "24/7", 39.488, -0.370, CostLevel.FREE);
+        var vecino = candidato("vecino", "Museo Vecino", "24/7", 39.472, -0.370, CostLevel.FREE);
+        viaje = escritura.guardarNuevo(usuario, new GuardarViajeDto("Una consulta"), config, planDistancias(cerca, lejos, vecino));
+        when(cliente.calcularMatriz(anyList())).thenAnswer(invocacion -> {
+            List<PuntoRutaDto> puntos = invocacion.getArgument(0);
+            var distancias = puntos.stream().map(o -> puntos.stream()
+                    .map(d -> calle(o.latitud(), o.longitud(), d.latitud(), d.longitud())).toList()).toList();
+            return new RespuestaMatrizOrsDto(distancias, distancias.stream().map(f -> f.stream().map(m -> m / 1.2).toList()).toList());
+        });
+
+        var variante = menosDesplazamientos();
+
+        assertTrue(variante.viable(), variante.explicacion() + " " + variante.motivos());
+        assertEquals(List.of("cerca", "vecino", "lejos2"), ids(variante.propuesta().propuesta().itinerario()));
+        verify(cliente, times(1)).calcularMatriz(anyList());
+        verify(cliente, never()).calcularDesde(any(), anyList());
+    }
+
     // UT38 · Escenario 1: el orden ya es el más cercano; no se anuncia ninguna reducción.
     @Test void menosDesplazamientosSinMejoraExplicaYMantieneElOriginal() throws Exception {
         var cerca = candidato("cerca", "Torre Cercana", "24/7", 39.471, -0.370, CostLevel.FREE);
