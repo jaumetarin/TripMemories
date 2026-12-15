@@ -74,6 +74,11 @@ public class ViajeService {
 
     public ViajeActualizadoDto actualizar(UUID usuarioId, UUID viajeId, ActualizarViajeDto entrada,
             ConfiguracionItinerarioDto configuracion, ItinerarioGeneradoDto itinerario) {
+        return actualizar(usuarioId, viajeId, entrada, configuracion, itinerario, null);
+    }
+
+    public ViajeActualizadoDto actualizar(UUID usuarioId, UUID viajeId, ActualizarViajeDto entrada,
+            ConfiguracionItinerarioDto configuracion, ItinerarioGeneradoDto itinerario, String etiqueta) {
         Objects.requireNonNull(usuarioId, "Falta el usuario autenticado.");
         Objects.requireNonNull(viajeId, "Falta el identificador del viaje.");
         Objects.requireNonNull(configuracion, "Falta la configuración generada.");
@@ -94,14 +99,19 @@ public class ViajeService {
                 throw new RevisionViajeException();
             }
             viajes.marcarItinerariosAnteriores(usuarioId, viajeId);
-            guardarItinerario(viajeId, configuracionJson, datosGeneracionJson, itinerario);
+            guardarItinerario(viajeId, configuracionJson, datosGeneracionJson, itinerario, etiqueta);
             return new ViajeActualizadoDto(viajeId, entrada.revision() + 1);
         });
     }
 
     private void guardarItinerario(UUID viajeId, String configuracionJson, String datosGeneracionJson,
             ItinerarioGeneradoDto itinerario) {
-        UUID itinerarioId = viajes.insertarItinerario(viajeId, configuracionJson, datosGeneracionJson);
+        guardarItinerario(viajeId, configuracionJson, datosGeneracionJson, itinerario, null);
+    }
+
+    private void guardarItinerario(UUID viajeId, String configuracionJson, String datosGeneracionJson,
+            ItinerarioGeneradoDto itinerario, String etiqueta) {
+        UUID itinerarioId = viajes.insertarItinerario(viajeId, configuracionJson, datosGeneracionJson, etiqueta);
         for (var dia : itinerario.dias()) {
             int orden = 1;
             for (var bloque : dia.bloques()) {

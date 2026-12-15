@@ -17,6 +17,10 @@ import es.upv.pin.backend.dto.LugarGeoapifyDto;
 public class GeoapifyClient {
     private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(GeoapifyClient.class);
 
+    private static final java.util.Set<String> SIN_SESGO = java.util.Set.of("entertainment.bowling_alley",
+            "entertainment.escape_game", "entertainment.amusement_arcade", "entertainment.activity_park",
+            "entertainment.miniature_golf");
+
     private final RestClient restClient;
     private final String apiKey;
     private final CacheGeoapify cache = new CacheGeoapify();
@@ -142,8 +146,9 @@ public class GeoapifyClient {
                 ? destino.longitud() + "," + destino.latitud() : "";
         // Ordenar grupos históricos específicos por cercanía puede agotar el tiempo de Places.
         // El filtro place sigue acotando la ciudad; el reparto de pantalla ordena los resultados localmente.
-        if (categorias != null && java.util.Arrays.stream(categorias.split(","))
-                .anyMatch(c -> c.strip().startsWith("tourism.sights."))) sesgo = "";
+        // Lo mismo ocurre con las actividades recreativas: con sesgo, activity_park agota el tiempo y no devuelve nada.
+        if (categorias != null && java.util.Arrays.stream(categorias.split(",")).map(String::strip)
+                .anyMatch(c -> c.startsWith("tourism.sights.") || SIN_SESGO.contains(c))) sesgo = "";
         return buscarLugares(destino.id(), categorias, limite, offset, nombre, sesgo);
     }
 

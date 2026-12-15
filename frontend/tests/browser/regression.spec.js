@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { catalog, config, editState, id, itinerary, summary, trip } from './data.js'
+import { catalog, config, editState, id, itinerary, proposalId, summary, trip } from './data.js'
 
 const open = (page, screen) => page.goto(`/tests/browser/harness.html?screen=${screen}`)
 test.beforeEach(async ({ page }) => {
@@ -1102,3 +1102,98 @@ for (const escenario of [
     expect(peticionesActivacion).toBe(1)
   })
 }
+
+// UT37 · Escenario 1: los obligatorios impiden reducir el ritmo.
+test('variante relajada: explica la limitación sin retirar obligatorios ni guardar', async ({ page }) => {
+  const guardados = []
+  await page.route('**/api/viajes', route => route.fulfill({ json: [summary] }))
+  await page.route(`**/api/viajes/${id}`, route => route.fulfill({ json: trip }))
+  await page.route(`**/api/viajes/${id}/trazados`, route =>
+    route.fulfill({ json: { dia: itinerary.dias[0].fecha, tramos: [], reintentarDesde: null } }))
+  await page.route(`**/api/viajes/${id}/edicion/**`, route => {
+    if (route.request().url().endsWith('/guardar')) guardados.push(route.request().postDataJSON())
+    return route.fulfill({ json: {
+      viable: false,
+      explicacion: 'No se consigue una variante más relajada viable: no hay visitas opcionales que se puedan retirar sin quitar obligatorios. No se ha eliminado ninguna visita y tu itinerario se mantiene sin cambios.',
+      motivos: ['El 2027-12-12 solo tiene visitas obligatorias («Visita 1», «Visita 2», «Visita 3»), que no se retiran.'],
+      retiradas: [], obligatoriosConservados: ['Visita 1', 'Visita 2', 'Visita 3'],
+      ritmoOriginal: config.ritmo, ritmoVariante: config.ritmo, dias: [], propuesta: null,
+    } })
+  })
+  await open(page, 'viajes')
+  await page.getByRole('button', { name: 'Abrir itinerario: Valencia de prueba', exact: true }).click()
+  await page.getByRole('button', { name: 'Crear versión más relajada', exact: true }).click()
+  await expect(page.getByText('No se puede crear una versión más relajada. Tu itinerario no ha cambiado.')).toBeVisible()
+  await expect(page.getByText(/solo tiene visitas obligatorias/)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Guardar como nueva versión' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Volver al viaje', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Crear versión más relajada', exact: true })).toBeVisible()
+  expect(guardados).toEqual([])
+})
+
+// UT37 · Escenario 2: hay opcionales; se compara, se guarda como nueva versión y el historial la etiqueta.
+test('variante relajada: compara, guarda una nueva versión y conserva el original en el historial', async ({ page }) => {
+  let guardada = false
+  const peticiones = []
+  const variante = structuredClone(editState)
+  variante.modificada = true
+  variante.dias[0].visitas = variante.dias[0].visitas.slice(0, 2)
+  variante.eliminadas = [{ dia: '2027-12-12', visita: editState.dias[0].visitas[2] }]
+  variante.propuesta.itinerario.dias[0].bloques = [
+    ...itinerary.dias[0].bloques.slice(0, 2),
+    { ...itinerary.dias[0].bloques[2], tipo: 'TIEMPO_LIBRE', candidato: null, descripcion: 'Tiempo libre' },
+  ]
+  const actual = structuredClone(trip)
+  await page.route('**/api/viajes', route => route.fulfill({ json: [{ ...summary, revision: guardada ? 2 : 1 }] }))
+  await page.route(`**/api/viajes/${id}`, route => route.fulfill({ json: guardada
+    ? { ...actual, resumen: { ...summary, revision: 2 }, itinerario: variante.propuesta.itinerario } : actual }))
+  await page.route(`**/api/viajes/${id}/trazados`, route =>
+    route.fulfill({ json: { dia: itinerary.dias[0].fecha, tramos: [], reintentarDesde: null } }))
+  await page.route(`**/api/viajes/${id}/versiones`, route => route.fulfill({ json: guardada
+    ? [{ id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', version: 2, actual: true, etiqueta: 'Variante relajada' },
+       { id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', version: 1, actual: false, etiqueta: null }]
+    : [{ id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', version: 1, actual: true, etiqueta: null }] }))
+  await page.route(`**/api/viajes/${id}/edicion/**`, route => {
+    peticiones.push({ url: route.request().url().split('/edicion/')[1], cuerpo: route.request().postDataJSON() })
+    if (route.request().url().endsWith('/guardar')) { guardada = true; return route.fulfill({ json: { id, revision: 2 } }) }
+    return route.fulfill({ json: {
+      viable: true,
+      explicacion: 'Variante más relajada: de 3 a 2 visitas y de 0 a 70 minutos de descansos, márgenes y tiempo libre. Se conservan todos los obligatorios. El itinerario original se conserva en el historial de versiones.',
+      motivos: [],
+      retiradas: [{ dia: '2027-12-12', actividadId: editState.dias[0].visitas[2].actividadId, lugarId: 'lugar-3', nombre: 'Visita 3',
+        prioridad: null, minutosLiberados: 60, motivo: 'Visita sin prioridad marcada; es la que más tiempo libera ese día.' }],
+      obligatoriosConservados: ['Visita 1'],
+      ritmoOriginal: config.ritmo, ritmoVariante: { ...config.ritmo, descansoDuracionMinutos: 25, margenMinutos: 20 },
+      dias: [{ fecha: '2027-12-12', visitasOriginal: 3, visitasVariante: 2, minutosDescansoOriginal: 0, minutosDescansoVariante: 70 }],
+      propuesta: variante,
+    } })
+  })
+  await open(page, 'viajes')
+  await page.getByRole('button', { name: 'Abrir itinerario: Valencia de prueba', exact: true }).click()
+  await page.getByRole('button', { name: 'Crear versión más relajada', exact: true }).click()
+  await expect(page.locator('.variante-resumen')).toContainText('1 visita menos')
+  await expect(page.locator('.variante-resumen')).toContainText('+1 h 10 min')
+  await expect(page.locator('.variante-resumen')).toContainText('1 obligatorio conservado')
+  await expect(page.locator('.variante-retiradas')).toContainText('Visita 3')
+  await expect(page.locator('.variante-retiradas')).toContainText('1 h')
+  await expect(page.locator('.variante-retiradas')).not.toContainText('Preferida')
+  await page.getByText('Ver comparación por día', { exact: true }).click()
+  await expect(page.locator('.variante-tabla')).toContainText('3 → 2')
+  await expect(page.locator('.variante-tabla')).toContainText('0 min → 1 h 10 min')
+  await expect(page.getByText(/Margen entre actividades: 10 → 20 min/)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Visita 3: Visita 3. Ver en el mapa', exact: true })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Original', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Visita 3: Visita 3. Ver en el mapa', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Guardar como nueva versión', exact: true }).click()
+  await expect(page.getByText(/Versión más relajada guardada/)).toBeVisible()
+  expect(peticiones.map(p => p.url)).toEqual(['relajar', `${proposalId}/guardar`])
+  expect(peticiones[0].cuerpo).toEqual({ revision: 1 })
+  await page.getByRole('button', { name: 'Abrir itinerario: Valencia de prueba', exact: true }).click()
+  await page.getByRole('button', { name: 'Historial de versiones', exact: true }).click()
+  const versiones = page.locator('.historial-versiones-lista > li')
+  await expect(versiones).toHaveCount(2)
+  await expect(versiones.nth(0)).toContainText('Variante relajada')
+  await expect(versiones.nth(0)).toContainText('Actual')
+  await expect(versiones.nth(1)).toContainText('Anterior')
+  await expect(versiones.nth(1)).not.toContainText('Variante relajada')
+})

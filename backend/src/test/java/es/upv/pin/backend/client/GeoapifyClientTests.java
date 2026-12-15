@@ -75,6 +75,20 @@ class GeoapifyClientTests {
     }
 
     @Test
+    void lasActividadesRecreativasSeConsultanSinSesgoDeProximidad() {
+        var builder = RestClient.builder().baseUrl("https://api.geoapify.com");
+        var servidor = MockRestServiceServer.bindTo(builder).build();
+        var cliente = new GeoapifyClient(builder.build(), "clave-de-prueba");
+        String grupo = "entertainment.bowling_alley,entertainment.escape_game,entertainment.amusement_arcade,"
+                + "entertainment.activity_park,entertainment.miniature_golf";
+        servidor.expect(requestTo("https://api.geoapify.com/v2/places?categories=" + grupo.replace(",", "%2C")
+                + "&filter=place:madrid&limit=100&lang=es&apiKey=clave-de-prueba"))
+                .andRespond(withSuccess("{\"features\":[]}", MediaType.APPLICATION_JSON));
+        cliente.buscarLugares(new DestinoDto("madrid", "Madrid", null, "España", 40.4, -3.7), grupo, 100, 0, "");
+        servidor.verify();
+    }
+
+    @Test
     void elSesgoDelDestinoFormaParteDeLaConsultaYDeLaCache() {
         var builder = RestClient.builder().baseUrl("https://api.geoapify.com");
         var servidor = MockRestServiceServer.bindTo(builder).build();

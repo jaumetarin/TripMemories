@@ -14,6 +14,7 @@ import type {
 } from '../viajes'
 import { DetalleViaje } from '../components/DetalleViaje'
 import { EditorActividades } from '../components/EditorActividades'
+import { VarianteRelajada } from '../components/VarianteRelajada'
 import { useConfirmacion } from '../components/useConfirmacion'
 import { Aviso } from '../components/Aviso'
 import { ListaViajes } from '../components/ListaViajes'
@@ -33,6 +34,7 @@ export function MisViajes({ onCrear, onEditar, onVerAlbum }: Props) {
   const [error, setError] = useState('')
   const [mensaje, setMensaje] = useState('')
   const [editandoActividades, setEditandoActividades] = useState(false)
+  const [relajando, setRelajando] = useState(false)
   const [eliminando, setEliminando] = useState<ResumenViaje | null>(null)
   const peticion = useRef<AbortController | null>(null)
   const cabecera = useRef<HTMLHeadingElement>(null)
@@ -55,13 +57,13 @@ export function MisViajes({ onCrear, onEditar, onVerAlbum }: Props) {
 
   const tituloPendiente = !!viaje && titulo.trim() !== viaje.resumen.titulo
   useEffect(() => {
-    if (editandoActividades) return
+    if (editandoActividades || relajando) return
     const pendiente = tituloPendiente || guardando
     window.dispatchEvent(new CustomEvent('rute-edicion-pendiente', { detail: pendiente }))
     const proteger = (evento: BeforeUnloadEvent) => { if (pendiente) { evento.preventDefault(); evento.returnValue = '' } }
     window.addEventListener('beforeunload', proteger)
     return () => { window.removeEventListener('beforeunload', proteger); window.dispatchEvent(new CustomEvent('rute-edicion-pendiente', { detail: false })) }
-  }, [tituloPendiente, guardando, editandoActividades])
+  }, [tituloPendiente, guardando, editandoActividades, relajando])
   async function volverConAviso() {
     if (!tituloPendiente || await confirmacion.pedir({ titulo: '¿Salir sin guardar el título?', mensaje: 'Se conservará el título que tenía el viaje antes de este cambio.', accion: 'Descartar título', destructiva: true })) volver()
   }
@@ -179,6 +181,9 @@ export function MisViajes({ onCrear, onEditar, onVerAlbum }: Props) {
     setMensaje(recuerdos ? 'Viaje, álbum y fotos eliminados.' : 'Viaje eliminado. Si tenía fotos, su álbum sigue disponible en Mis recuerdos.')
     requestAnimationFrame(() => cabecera.current?.focus({ preventScroll: true }))
   }
+  if (viaje && relajando) return <VarianteRelajada viaje={viaje}
+    onCerrar={() => setRelajando(false)}
+    onGuardado={() => { setRelajando(false); volver(); setMensaje('Versión más relajada guardada. La anterior sigue en el historial de versiones.') }} />
   if (viaje && editandoActividades) return <EditorActividades viaje={viaje}
     onCerrar={() => setEditandoActividades(false)}
     onGuardado={() => { setEditandoActividades(false); volver(); setMensaje('Cambios guardados. Ya puedes abrir el viaje actualizado.') }} />
@@ -191,7 +196,7 @@ export function MisViajes({ onCrear, onEditar, onVerAlbum }: Props) {
     {viaje ? <DetalleViaje key={viaje.resumen.id} viaje={viaje} titulo={titulo} ocupado={guardando || !!abriendo} guardando={guardando}
       onTitulo={setTitulo} onGuardarTitulo={guardarNombre} onVolver={() => void volverConAviso()} onAlbum={() => onVerAlbum(viaje.resumen.id)}
       onConfiguracion={() => onEditar({ ...viaje, resumen: { ...viaje.resumen, titulo: titulo.trim() || viaje.resumen.titulo } })}
-      onActividades={() => setEditandoActividades(true)} onEliminar={() => setEliminando(viaje.resumen)}
+      onActividades={() => setEditandoActividades(true)} onRelajar={() => setRelajando(true)} onEliminar={() => setEliminando(viaje.resumen)}
       onActivarVersion={activarVersion}
       onRecargar={() => void abrir(viaje.resumen.id)} /> : <ListaViajes viajes={lista} cargando={cargando} error={!!error} abriendo={abriendo}
       onCrear={onCrear} onActualizar={recargarListado} onAbrir={id => void abrir(id)} onAlbum={onVerAlbum} onEliminar={setEliminando} />}

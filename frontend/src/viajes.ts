@@ -22,6 +22,7 @@ export interface ResumenVersionItinerario {
   id: string
   version: number
   actual: boolean
+  etiqueta?: string | null
 }
 
 export interface VersionItinerario {
@@ -65,6 +66,7 @@ function esResumenVersion(valor: unknown): valor is ResumenVersionItinerario {
     && Number.isSafeInteger(valor.version)
     && valor.version > 0
     && typeof valor.actual === 'boolean'
+    && (valor.etiqueta === undefined || valor.etiqueta === null || typeof valor.etiqueta === 'string')
 }
 
 function esVersionItinerario(valor: unknown): valor is VersionItinerario {
