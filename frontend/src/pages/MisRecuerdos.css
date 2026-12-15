@@ -85,3 +85,6 @@
 .foto-lugar label { display: grid; gap: .4rem; margin-bottom: .8rem; }
 .foto-lugar input { width: 100%; padding: .6rem; }
 .foto-lugar .boton { margin-right: .5rem; }
+
+.recuerdos-busqueda { display: grid; gap: .5rem; margin: 1.5rem 0; }
+.recuerdos-busqueda input { padding: .8rem; border: 1px solid currentColor; border-radius: .7rem; width: 100%; }

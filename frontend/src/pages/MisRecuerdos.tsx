@@ -100,6 +100,8 @@ function ConfirmarEliminarAlbum({ album, ocupado, error, onCancelar, onConfirmar
   </dialog>
 }
 export function MisRecuerdos({ viajeInicialId, onVerViajes }: Props) {
+  const [busquedaViaje, setBusquedaViaje] = useState('')
+  const normalizar = (texto: string) => texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('es').trim()
   const [creandoExterno, setCreandoExterno] = useState(false)
   const [revisionFotos, setRevisionFotos] = useState(0)
   const [albumes, setAlbumes] = useState<Album[]>([]), [contenido, setContenido] = useState<ContenidoAlbum | null>(null)
@@ -218,6 +220,7 @@ export function MisRecuerdos({ viajeInicialId, onVerViajes }: Props) {
       }
     } finally { if (!control.signal.aborted) { setOcupado(false); operacion.current = null } }
   }
+  const albumesVisibles = albumes.filter(a => normalizar(a.viajeTitulo + ' ' + a.destino).includes(normalizar(busquedaViaje)))
   const disponibles = contenido?.fotos.filter(f => f.estado === 'DISPONIBLE') ?? []
   const pendientes = contenido?.fotos.filter(f => f.estado !== 'DISPONIBLE') ?? []
   const indice = disponibles.findIndex(f => f.id === seleccion), foto = disponibles[indice]
@@ -232,6 +235,9 @@ export function MisRecuerdos({ viajeInicialId, onVerViajes }: Props) {
     <h1 id="recuerdos-titulo" ref={titulo} tabIndex={-1}>{contenido ? contenido.album.titulo : 'Mis recuerdos'}</h1>
     <p className="subtitulo">{contenido ? 'Los momentos de este viaje, en un solo lugar.' : 'Tus viajes, tus momentos, tus recuerdos.'}</p></div><button className="boton boton-secundario" type="button" disabled={ocupado || (contenido !== null && (cargando || contenido.album.eliminando))} onClick={contenido ? () => selector.current?.click() : onVerViajes}>{contenido ? 'Seleccionar foto' : 'Ver mis viajes'}<Icon name={contenido ? 'sumar' : 'flecha'} /></button></div>
     {error && <Aviso tipo="error" ref={errores}>{error}</Aviso>}{mensaje && <Aviso tipo={mensaje.startsWith('Este viaje') ? 'informacion' : 'confirmacion'} onCerrar={() => setMensaje('')}>{mensaje}</Aviso>}
+    {!contenido && <label className="recuerdos-busqueda">Buscar recuerdos por viaje
+      <input type="search" value={busquedaViaje} onChange={e => setBusquedaViaje(e.target.value)} placeholder="Título del viaje o destino" />
+    </label>}
     <div className="recuerdos-herramientas"><span className="recuerdo-privado"><Icon name="candado" /> Álbumes privados · Solo tú puedes ver tus fotos</span>
       <div className="recuerdos-acciones"><button className="boton" type="button" disabled={cargando || ocupado} onClick={() => void actualizar()}>Actualizar</button>
         {contenido && <button className="boton recuerdo-peligro" type="button" disabled={cargando || ocupado} onClick={() => confirmarAlbum(contenido.album)}>
@@ -253,7 +259,8 @@ export function MisRecuerdos({ viajeInicialId, onVerViajes }: Props) {
         : <ul className="recuerdos-galeria">{disponibles.map(f => <li key={f.id}><button type="button" className="foto-miniatura" aria-label={`Abrir foto ${f.nombre}`} onClick={() => setSeleccion(f.id)}><ImagenFoto key={`${f.id}:${revisionFotos}`} foto={f} /><span>{f.nombre}</span></button></li>)}</ul>}
       </>}
     </> : error && albumes.length === 0 ? <div className="recuerdos-vacio"><Icon name="album" /><h2>No hemos podido cargar tus álbumes.</h2><p>Vuelve a intentarlo para consultar tus recuerdos.</p><button className="boton boton-secundario" type="button" onClick={() => void actualizar()}>Reintentar carga</button></div> : albumes.length === 0 ? <div className="recuerdos-vacio"><Icon name="album" /><h2>Aún no tienes álbumes.</h2><p>Al guardar un nuevo viaje se creará su álbum privado. Los álbumes eliminados no se recuperan automáticamente.</p><button className="boton boton-primario" type="button" onClick={onVerViajes}>Ir a Mis viajes</button></div>
-      : <ul className="recuerdos-albumes">{albumes.map(a => <li key={a.id}><button type="button" className="album-tarjeta" aria-label={`Abrir álbum de ${a.viajeTitulo}`} disabled={ocupado || a.eliminando} onClick={() => void abrir(a.id)}>
+      : albumesVisibles.length === 0 ? <div className="recuerdos-vacio"><h2>No hay viajes que coincidan.</h2><button className="boton" onClick={() => setBusquedaViaje('')}>Mostrar todos los viajes</button></div>
+      : <ul className="recuerdos-albumes">{albumesVisibles.map(a => <li key={a.id}><button type="button" className="album-tarjeta" aria-label={`Abrir álbum de ${a.viajeTitulo}`} disabled={ocupado || a.eliminando} onClick={() => void abrir(a.id)}>
         <div className="album-portada">{a.portadaId ? <ImagenFoto key={`${a.portadaId}:${revisionFotos}`} foto={{ id:a.portadaId,nombre:a.titulo }} portada /> : fotoDestino(a.destino) ? <FotoLocal src={fotoDestino(a.destino)} alt="" loading="lazy" sizes="(max-width: 480px) 100vw, (max-width: 760px) 50vw, (max-width: 1000px) 33vw, 25vw" /> : <Icon name="album" />}</div>
         <div className="album-descripcion"><h2><Icon name="ubicacion" />{a.destino || a.titulo}<Icon name="sumar" /></h2><span className="etiqueta-viaje">{a.viajeEliminado ? 'Viaje eliminado: ' : 'Viaje: '}{a.viajeTitulo}</span><p className="album-fechas">{fecha(a.fechaInicio)}{a.fechaFin !== a.fechaInicio && ` — ${fecha(a.fechaFin)}`}</p><span>{a.eliminando ? 'Eliminación pendiente' : `${a.fotos} ${a.fotos === 1 ? 'foto' : 'fotos'} · Álbum privado`}</span></div></button>
         <button className="boton recuerdo-peligro album-borrar" type="button" disabled={ocupado} onClick={() => confirmarAlbum(a)} aria-label={`${a.eliminando ? 'Reintentar eliminación del álbum' : 'Eliminar álbum'} de ${a.viajeTitulo}`}>
