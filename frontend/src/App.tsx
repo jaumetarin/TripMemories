@@ -17,6 +17,7 @@ const CrearItinerario = lazy(() => import('./pages/CrearItinerario').then(modulo
 const Cuenta = lazy(() => import('./pages/Cuenta').then(modulo => ({ default: modulo.Cuenta })))
 const MisViajes = lazy(() => import('./pages/MisViajes').then(modulo => ({ default: modulo.MisViajes })))
 const MisRecuerdos = lazy(() => import('./pages/MisRecuerdos').then(modulo => ({ default: modulo.MisRecuerdos })))
+const ItinerarioCompartido = lazy(() => import('./pages/ItinerarioCompartido').then(modulo => ({ default: modulo.ItinerarioCompartido })))
 
 type Pantalla = 'inicio' | 'crear' | 'viajes' | 'recuerdos' | 'perfil' | 'cuenta' | 'planes'
 
@@ -28,7 +29,7 @@ const vieneDeVerificacion = fragmentoInicial.has('verificar-correo')
 const tokenInicial = fragmentoInicial.get('verificar-correo') ?? ''
 if (vieneDeVerificacion) window.history.replaceState(null, '', window.location.pathname + window.location.search)
 
-function App() {
+function AplicacionPrivada() {
   const [pantalla, setPantalla] = useState<Pantalla>(vieneDeVerificacion ? 'cuenta' : 'inicio')
   const [modoCuenta, setModoCuenta] = useState<ModoCuenta>(vieneDeVerificacion ? 'verificar' : 'login')
   const [tokenVerificacion, setTokenVerificacion] = useState(tokenInicial)
@@ -203,6 +204,20 @@ function App() {
       <PiePagina onPlanes={() => navegar('planes')} />
     </>
   )
+}
+
+// El acceso público se resuelve antes de montar las pantallas y consultas de la cuenta.
+function App() {
+  const [fragmento, setFragmento] = useState(window.location.hash)
+  useEffect(() => {
+    const cambiar = () => setFragmento(window.location.hash)
+    window.addEventListener('hashchange', cambiar)
+    return () => window.removeEventListener('hashchange', cambiar)
+  }, [])
+  const parametros = new URLSearchParams(fragmento.slice(1))
+  return parametros.has('compartir')
+    ? <Suspense fallback={<p role="status">Abriendo itinerario compartido…</p>}><ItinerarioCompartido key={parametros.get('compartir') ?? ''} token={parametros.get('compartir') ?? ''} /></Suspense>
+    : <AplicacionPrivada />
 }
 
 export default App

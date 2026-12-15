@@ -1979,3 +1979,50 @@ historial, reapertura del viaje y recuperación ante errores. Usan respuestas
 simuladas en Firefox, escritorio y móvil.
 
 Esta UT no requiere nuevas migraciones ni variables de entorno.
+
+## UT39: compartir una versión y revocar su enlace
+
+En **Mis viajes → Abrir itinerario → Compartir itinerario** se elige cualquier
+versión guardada. Cualquier propietario con correo verificado puede compartir,
+tanto Free como Premium. Hay un enlace activo por versión. Repetir la creación
+devuelve el existente sin ampliar sus 30 días de vigencia. Puede copiarse de
+nuevo desde esta pantalla. Caducar o revocar permite crear otro enlace diferente;
+el anterior nunca se reactiva.
+
+El destinatario abre `#compartir=…` sin cuenta y consulta días, actividades y
+un mapa de visitas y restaurantes. Se guarda una **copia pública inmutable**
+al compartir; activar otra versión, editar o regenerar no cambia el enlace.
+La copia usa un DTO público propio, no la configuración privada: no incluye
+fotos, álbumes, cuenta, título personal, preferencias, notas libres, candidatos
+no programados, identificadores privados, alojamiento ni geometrías o extremos
+de rutas. Los bloques de traslado mantienen solo tipo y horas. Los lugares
+que coinciden con el identificador, nombre, dirección o coordenadas exactas del alojamiento
+tampoco se publican. El mapa no solicita rutas ni otros proveedores del backend.
+
+Operaciones privadas (propietario y sesión; POST/DELETE además requieren CSRF):
+
+- `GET /api/viajes/{viajeId}/enlaces`
+- `POST /api/viajes/{viajeId}/enlaces`, con `{"versionId":"UUID"}`
+- `DELETE /api/viajes/{viajeId}/enlaces/{enlaceId}`
+
+Consulta pública: `GET /api/compartidos/{token}`. No concede ningún permiso de
+edición ni acceso a las API privadas. Cada lectura comprueba revocación,
+caducidad y que el viaje no esté eliminado ni en proceso de borrar recuerdos.
+Los enlaces desconocidos, caducados o revocados responden 404 sin contenido.
+Las respuestas usan `Cache-Control: no-store`; la pantalla retira datos antiguos
+al actualizar, recuperar el foco o volver desde la caché de navegación.
+Revocar requiere confirmación y mantiene el viaje, sus versiones y sus recuerdos.
+Impide nuevas consultas; no retira capturas o copias que un destinatario ya haya hecho.
+
+Flyway aplica `V13__enlaces_compartidos.sql` al arrancar. La tabla conserva el
+secreto aleatorio de 256 bits para que el propietario pueda copiar el enlace
+vigente; debe tratarse como una credencial de consulta, también en copias de
+seguridad. Nunca se devuelve a otras cuentas. El fragmento del enlace no se envía
+como referer a las teselas; la vista pública además establece `no-referrer` y
+`noindex`. No se requieren variables de entorno ni APIs nuevas.
+
+Pruebas específicas: `CompartirItinerarioIntegrationTests` usa PostgreSQL efímero
+y comprueba privacidad del JSON, versiones, caducidad, renovación, revocación,
+permisos, CSRF, correo verificado y creaciones concurrentes. El navegador cubre
+la gestión y cancelación, fallos sin éxito falso, lectura anónima, mapa y cambio
+de día, retirada del contenido y rechazo del enlace en otra ventana.

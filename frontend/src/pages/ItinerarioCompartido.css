@@ -1,0 +1,16 @@
+.compartido-publico { min-height: 100vh; background: #f5f7f5; color: #17251e; }
+.compartido-cabecera { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; background: white; border-bottom: 1px solid #dce4de; padding: 1.2rem max(1.25rem, calc((100% - 76rem) / 2)); }
+.compartido-cabecera a { font-size: 1.6rem; font-weight: 700; color: #007c70; text-decoration: none; }
+.compartido-contenido { max-width: 76rem; margin: auto; padding: 2rem 1.25rem; }
+.compartido-contenido h1 { font-size: clamp(1.8rem, 4vw, 2.75rem); }
+.compartido-dias { display: flex; flex-wrap: wrap; gap: .65rem; margin: 2rem 0; }
+.compartido-dias button { padding: .8rem; border: 1px solid #c9d4ce; border-radius: .7rem; background: white; color: inherit; }
+.compartido-dias button[aria-current] { background: #24574e; color: white; }
+.compartido-columnas { display: grid; grid-template-columns: 1fr 1fr; gap: 1.75rem; align-items: start; }
+.compartido-columnas aside { position: sticky; top: 1rem; min-width: 0; }
+.compartido-lista { list-style: none; padding: 0; }
+.compartido-lista li { border: 2px solid #e0e6e2; border-radius: 1rem; padding: 1.25rem; margin-bottom: 1rem; background: white; scroll-margin: 1rem; }
+.compartido-lista li.compartido-seleccionado { border-color: #007c70; }
+.compartido-lista h3 { margin: .6rem 0; }
+.compartido-hora { font-weight: 700; color: #007c70; }
+@media (max-width: 760px) { .compartido-columnas { grid-template-columns: 1fr; } .compartido-columnas aside { position: static; } }
