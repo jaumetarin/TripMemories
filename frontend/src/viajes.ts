@@ -10,6 +10,7 @@ export interface ResumenViaje {
   fechaFin: string | null
   actualizadoEn: string
   revision: number
+  externo?: boolean
   eliminandoRecuerdos?: boolean
 }
 export interface ViajeGuardado {

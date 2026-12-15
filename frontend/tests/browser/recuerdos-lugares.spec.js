@@ -14,10 +14,12 @@ test('busca viajes y consulta recuerdos agrupados con acceso al álbum de origen
   await page.route('**/api/albumes/' + id, route => route.fulfill({ json: { album, fotos: [foto], bytesUsados: 150,
     limites: { formatos: ['image/png'], maxArchivoBytes: 1000000, maxFotosAlbum: 100, cuotaBytes: 10000000, maxPixeles: 1000000 } } }))
   await page.route('**/api/fotos/*/miniatura', route => route.fulfill({ path: 'public/brand/bird.png', contentType: 'image/png' }))
-  await page.route('**/api/recuerdos/lugares', route => route.fulfill({ json: [
+  await page.route('**/api/fotos/*/contenido', route => route.fulfill({ path: 'public/brand/bird.png', contentType: 'image/png' }))
+  await page.route('**/api/recuerdos/lugares/catalogo', route => route.fulfill({ json: [] }))
+  await page.route('**/api/recuerdos/lugares?*', route => route.fulfill({ json: [
     { lugarId: 'museo', nombre: 'Museo común', direccion: 'Calle 1', albumId: id, viajeTitulo: album.viajeTitulo, foto },
     { lugarId: 'museo', nombre: 'Museo común', direccion: 'Calle 1', albumId: segundo, viajeTitulo: 'Escapada a Roma', foto: { ...foto, id: segundo } },
-  ] }))
+  ].filter(r => (r.nombre+' '+r.direccion).toLowerCase().includes(new URL(route.request().url()).searchParams.get('texto').toLowerCase())) }))
   await page.goto('/tests/browser/harness.html?screen=recuerdos')
   await page.getByLabel('Buscar recuerdos por viaje').fill('ROMA')
   await expect(page.getByRole('button', { name: 'Abrir álbum de Escapada a Roma', exact: true })).toBeVisible()
@@ -33,5 +35,117 @@ test('busca viajes y consulta recuerdos agrupados con acceso al álbum de origen
   await page.getByLabel('Buscar lugar').fill('')
   await page.getByRole('button', { name: 'Abrir álbum de origen' }).first().click()
   await expect(page.getByRole('heading', { name: 'Álbum Valencia', exact: true })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Abrir foto foto.png' })).toBeVisible()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await page.getByRole('button', { name: 'Cerrar', exact: true }).click()
+  await page.getByRole('button', { name: 'Volver al lugar', exact: false }).click()
+  await expect(page.getByRole('heading', { name: 'Recuerdos por lugar', exact: true })).toBeFocused()
+})
+
+
+async function prepararAlbum(page) {
+  await page.route(/https?:\/\/(?!127\.0\.0\.1)/, route => route.abort())
+  await page.route('**/api/**', route => route.fulfill({ status: 501, json: {} }))
+  await page.route('**/api/auth/csrf', route => route.fulfill({ json: { token: 'csrf', cabecera: 'X-CSRF-TOKEN' } }))
+  await page.route('**/api/albumes', route => route.fulfill({ json: [album] }))
+  await page.route('**/api/albumes/'+id, route => route.fulfill({ json: { album, fotos: [{ ...foto, revisionLugar: 0 }], bytesUsados: 150,
+    limites: { formatos: ['image/png'], maxArchivoBytes: 1000000, maxFotosAlbum: 100, cuotaBytes: 10000000, maxPixeles: 1000000 } } }))
+  await page.route('**/api/fotos/*/miniatura', route => route.fulfill({ path: 'public/brand/bird.png', contentType: 'image/png' }))
+  await page.route('**/api/fotos/*/contenido', route => route.fulfill({ path: 'public/brand/bird.png', contentType: 'image/png' }))
+  await page.route('**/api/recuerdos/lugares/catalogo', route => route.fulfill({ json: [] }))
+  await page.goto('/tests/browser/harness.html?screen=recuerdos')
+}
+
+test('crear viaje externo recupera una respuesta perdida con la misma clave', async ({ page }) => {
+  await prepararAlbum(page)
+  const claves = []
+  await page.route('**/api/albumes/externos', async route => {
+    claves.push(route.request().headers()['idempotency-key'])
+    if (claves.length === 1) return route.abort('failed')
+    return route.fulfill({ status: 201, json: { ...album, viajeTitulo: 'Viaje externo', destino: 'Valencia' } })
+  })
+  await page.getByRole('button', { name: 'Registrar viaje externo', exact: true }).click()
+  await page.getByLabel('Título', { exact: true }).fill('Viaje externo')
+  await page.getByLabel('Destino', { exact: true }).fill('Valencia')
+  await page.getByLabel('Fecha de inicio').fill('2025-01-01')
+  await page.getByLabel('Fecha de fin').fill('2025-02-01')
+  await page.getByRole('button', { name: 'Crear viaje y álbum' }).click()
+  await expect(page.getByRole('alert')).toContainText('reintentas')
+  await page.getByRole('button', { name: 'Crear viaje y álbum' }).click()
+  await expect(page.getByRole('heading', { name: 'Álbum Valencia' })).toBeVisible()
+  expect(claves).toHaveLength(2)
+  expect(claves[0]).toBeTruthy()
+  expect(claves[0]).toBe(claves[1])
+})
+
+test('guardar y quitar lugar bloquea la navegación y comprueba la revisión', async ({ page }) => {
+  await prepararAlbum(page)
+  let revision = 0
+  await page.route('**/api/fotos/'+foto.id+'/lugar', async route => {
+    expect(route.request().headers()['x-revision-lugar']).toBe(String(revision))
+    const quitar = route.request().method() === 'DELETE'
+    await new Promise(resolve => setTimeout(resolve,300))
+    revision++
+    await route.fulfill({ json: { ...foto, revisionLugar: revision, lugar: quitar ? null : { nombre: 'Museo', direccion: 'Calle 1', id: 'museo' } } })
+  })
+  await page.getByRole('button', { name: 'Abrir álbum de Vacaciones en Valencia' }).click()
+  await page.getByRole('button', { name: 'Abrir foto foto.png' }).click()
+  await page.getByLabel('Nombre del lugar').fill('Museo')
+  await page.getByLabel('Dirección completa').fill('Calle 1')
+  await page.getByRole('button', { name: 'Guardar lugar', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Cerrar', exact: true })).toBeDisabled()
+  await expect(page.getByText('Lugar guardado.', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Quitar lugar', exact: true }).click()
+  await expect(page.getByText('Lugar retirado.', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Quitar lugar', exact: true })).toHaveCount(0)
+})
+
+test('respuesta de lugar incorrecta no muestra éxito y reconcilia el estado', async ({ page }) => {
+  await prepararAlbum(page)
+  await page.route('**/api/fotos/'+foto.id+'/lugar', route => route.fulfill({ json: { ...foto, id: segundo, revisionLugar: 1 } }))
+  await page.route('**/api/fotos/'+foto.id, route => route.fulfill({ json: { ...foto, revisionLugar: 0, lugar: null } }))
+  await page.getByRole('button', { name: 'Abrir álbum de Vacaciones en Valencia' }).click()
+  await page.getByRole('button', { name: 'Abrir foto foto.png' }).click()
+  await page.getByLabel('Nombre del lugar').fill('Museo')
+  await page.getByLabel('Dirección completa').fill('Calle 1')
+  await page.getByRole('button', { name: 'Guardar lugar', exact: true }).click()
+  await expect(page.getByRole('alert')).toContainText('No se ha podido confirmar')
+  await expect(page.getByText('Lugar guardado.', { exact: true })).toHaveCount(0)
+  await expect(page.getByLabel('Nombre del lugar')).toHaveValue('')
+})
+
+test('viaje externo sin álbum mantiene la opción de eliminación', async ({ page }) => {
+  await prepararAlbum(page)
+  await page.route('**/api/viajes', route => route.fulfill({ json: [{ id, titulo: 'Externo sin álbum', destino: 'Roma',
+    fechaInicio: null, fechaFin: null, actualizadoEn: '2026-01-01T10:00:00Z', revision: 1, externo: true }] }))
+  await page.goto('/tests/browser/harness.html?screen=viajes')
+  await expect(page.getByRole('heading', { name: 'Externo sin álbum' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Abrir itinerario:', exact: false })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Eliminar viaje: Externo sin álbum' })).toBeVisible()
+})
+
+
+test('paginación y miniaturas fallidas permiten reintentar sin perder el contexto', async ({ page }) => {
+  await prepararAlbum(page)
+  let fallarImagen = true
+  const paginas = []
+  await page.route('**/api/fotos/*/miniatura*', route => fallarImagen
+    ? route.fulfill({ status: 503 }) : route.fulfill({ path: 'public/brand/bird.png', contentType: 'image/png' }))
+  await page.route('**/api/recuerdos/lugares?*', route => {
+    const pagina = Number(new URL(route.request().url()).searchParams.get('pagina'))
+    paginas.push(pagina)
+    const total = pagina === 0 ? 40 : 1
+    return route.fulfill({ json: Array.from({ length: total }, (_,i) => ({
+      lugarId: 'museo', nombre: 'Museo de prueba', direccion: 'Calle 1', albumId: id, viajeTitulo: album.viajeTitulo,
+      foto: { ...foto, id: String(pagina*40+i+1).padStart(8,'0')+'-3333-4333-8333-333333333333' },
+    })) })
+  })
+  await page.getByRole('button', { name: 'Ver recuerdos por lugar' }).click()
+  await expect(page.getByText('No se pudo cargar la miniatura.', { exact: false }).first()).toBeVisible()
+  await page.getByRole('button', { name: 'Cargar más fotos' }).click()
+  await expect(page.getByRole('button', { name: 'Abrir álbum de origen' })).toHaveCount(41)
+  expect(paginas).toContain(1)
+  fallarImagen = false
+  await page.getByRole('button', { name: 'Actualizar lugares', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Abrir álbum de origen' })).toHaveCount(40)
+  await expect.poll(() => page.locator('.recuerdos-galeria img').first().evaluate(img => img.complete && img.naturalWidth > 0)).toBe(true)
 })

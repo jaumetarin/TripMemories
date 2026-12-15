@@ -28,14 +28,18 @@ public class AlbumController {
         return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
     }
     @PostMapping("/albumes/externos")
-    public ResponseEntity<AlbumDto> crearExterno(@jakarta.validation.Valid @RequestBody ViajeExternoDto entrada,
+    public ResponseEntity<AlbumDto> crearExterno(@jakarta.validation.Valid @RequestBody ViajeExternoDto entrada, @RequestHeader(value="Idempotency-Key",required=false) UUID solicitud,
             @AuthenticationPrincipal UsuarioAutenticado usuario) {
         return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore())
-                .body(servicio.crearExterno(usuario.getId(),entrada));
+                .body(servicio.crearExterno(usuario.getId(),entrada,solicitud == null ? UUID.randomUUID() : solicitud));
     }
     @GetMapping("/recuerdos/lugares")
-    public ResponseEntity<List<RecuerdoLugarDto>> recuerdosPorLugar(@AuthenticationPrincipal UsuarioAutenticado usuario) {
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(servicio.recuerdosPorLugar(usuario.getId()));
+    public ResponseEntity<List<RecuerdoLugarDto>> recuerdosPorLugar(@AuthenticationPrincipal UsuarioAutenticado usuario, @RequestParam(defaultValue="") String texto, @RequestParam(defaultValue="0") int pagina) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(servicio.recuerdosPorLugar(usuario.getId(),texto,pagina));
+    }
+    @GetMapping("/recuerdos/lugares/catalogo")
+    public ResponseEntity<List<LugarFotoDto>> lugares(@AuthenticationPrincipal UsuarioAutenticado usuario) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(servicio.lugaresPropios(usuario.getId()));
     }
     @GetMapping("/albumes")
     public ResponseEntity<List<AlbumDto>> listar(@AuthenticationPrincipal UsuarioAutenticado usuario) {
@@ -52,6 +56,10 @@ public class AlbumController {
         return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore())
                 .body(servicio.subir(usuario.getId(),id,fotos.getFirst()));
     }
+    @GetMapping("/fotos/{id}")
+    public ResponseEntity<FotoDto> foto(@PathVariable UUID id,@AuthenticationPrincipal UsuarioAutenticado usuario) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(servicio.consultarFoto(usuario.getId(),id));
+    }
     @GetMapping("/fotos/{id}/miniatura")
     public ResponseEntity<Resource> miniatura(@PathVariable UUID id,@AuthenticationPrincipal UsuarioAutenticado usuario) { return archivo(usuario,id,true,false); }
     @GetMapping("/fotos/{id}/contenido")
@@ -67,13 +75,13 @@ public class AlbumController {
     }
     @PutMapping("/fotos/{id}/lugar")
     public ResponseEntity<FotoDto> cambiarLugar(@PathVariable UUID id,
-            @jakarta.validation.Valid @RequestBody LugarFotoDto lugar,
+            @jakarta.validation.Valid @RequestBody LugarFotoDto lugar, @RequestHeader("X-Revision-Lugar") long revision,
             @AuthenticationPrincipal UsuarioAutenticado usuario) {
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(servicio.cambiarLugar(usuario.getId(),id,lugar));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(servicio.cambiarLugar(usuario.getId(),id,lugar,revision));
     }
     @DeleteMapping("/fotos/{id}/lugar")
-    public ResponseEntity<FotoDto> quitarLugar(@PathVariable UUID id, @AuthenticationPrincipal UsuarioAutenticado usuario) {
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(servicio.cambiarLugar(usuario.getId(),id,null));
+    public ResponseEntity<FotoDto> quitarLugar(@PathVariable UUID id, @RequestHeader("X-Revision-Lugar") long revision, @AuthenticationPrincipal UsuarioAutenticado usuario) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(servicio.cambiarLugar(usuario.getId(),id,null,revision));
     }
     @DeleteMapping("/fotos/{id}")
     public ResponseEntity<Void> eliminar(@PathVariable UUID id,@AuthenticationPrincipal UsuarioAutenticado usuario) {

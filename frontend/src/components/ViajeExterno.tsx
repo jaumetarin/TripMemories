@@ -19,7 +19,7 @@ export function ViajeExterno({ onCreado, onCancelar }: { onCreado: (album: Album
     try {
       const album = await crearViajeExterno({ titulo: titulo.trim(), destino: destino.trim(), fechaInicio: inicio || null, fechaFin: fin || null }, peticion.signal)
       if (!peticion.signal.aborted) onCreado(album)
-    } catch (e) { if (!peticion.signal.aborted) setError(e instanceof Error ? e.message : 'No se pudo guardar el viaje.') }
+    } catch (e) { if (!peticion.signal.aborted) setError((e instanceof Error ? e.message : 'No se pudo guardar el viaje.') + ' Si reintentas con los mismos datos, se recuperará el viaje ya creado.') }
     finally { if (!peticion.signal.aborted) { setOcupado(false); control.current = null } }
   }}>
     <h2>Registrar un viaje externo</h2>

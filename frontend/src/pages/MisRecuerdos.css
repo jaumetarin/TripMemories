@@ -88,3 +88,5 @@
 
 .recuerdos-busqueda { display: grid; gap: .5rem; margin: 1.5rem 0; }
 .recuerdos-busqueda input { padding: .8rem; border: 1px solid currentColor; border-radius: .7rem; width: 100%; }
+
+.foto-lugar select { width: 100%; padding: .6rem; }
