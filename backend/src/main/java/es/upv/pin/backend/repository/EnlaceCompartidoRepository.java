@@ -37,6 +37,11 @@ public class EnlaceCompartidoRepository {
                 .query(Guardado::leer).optional();
     }
 
+    public boolean perteneceVersion(UUID usuario, UUID viaje, UUID version) {
+        return jdbc.sql("SELECT EXISTS(SELECT 1 FROM itinerario i JOIN viaje v ON v.id=i.viaje_id WHERE i.id=:version AND v.id=:viaje AND v.usuario_id=:usuario AND v.eliminado_en IS NULL AND NOT v.eliminando_recuerdos)")
+                .param("usuario", usuario).param("viaje", viaje).param("version", version).query(Boolean.class).single();
+    }
+
     public void retirarCaducado(UUID versionId, Instant ahora) {
         jdbc.sql("UPDATE enlace_compartido SET revocado_en = :ahora WHERE itinerario_id = :version AND revocado_en IS NULL AND caduca_en <= :ahora")
                 .param("version", versionId).param("ahora", OffsetDateTime.ofInstant(ahora, java.time.ZoneOffset.UTC)).update();

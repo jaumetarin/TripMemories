@@ -27,16 +27,16 @@ export function CompartirViaje({ viajeId, onVolver }: { viajeId: string; onVolve
   }, [])
   useEffect(() => {
     const abortar = new AbortController()
-    Promise.allSettled([listarVersionesViaje(viajeId, abortar.signal), listarEnlaces(viajeId, abortar.signal)])
-      .then(([resultadoVersiones, resultadoEnlaces]) => {
-        if (abortar.signal.aborted) return
-        const versiones = resultadoVersiones.status === 'fulfilled' ? resultadoVersiones.value : []
-        setVersiones(versiones)
-        if (resultadoVersiones.status === 'rejected') setError('No se pudieron consultar las versiones.')
-        setEnlaces(resultadoEnlaces.status === 'fulfilled' ? resultadoEnlaces.value : [])
-        setErrorListado(resultadoEnlaces.status === 'rejected' ? 'No se pudieron consultar los enlaces.' : '')
-        setSeleccion(anterior => versiones.some(v => v.id === anterior) ? anterior : (versiones.find(v => v.actual)?.id ?? versiones[0]?.id ?? ''))
-      }).catch(e => { if (!abortar.signal.aborted) setError(e instanceof Error ? e.message : 'No se han podido consultar los enlaces.') })
+    setCargando(true)
+    listarVersionesViaje(viajeId, abortar.signal).then(versiones => {
+      if (abortar.signal.aborted) return
+      setVersiones(versiones)
+      setSeleccion(anterior => versiones.some(v => v.id === anterior) ? anterior : (versiones.find(v => v.actual)?.id ?? versiones[0]?.id ?? ''))
+    }).catch(() => { if (!abortar.signal.aborted) setError('No se pudieron consultar las versiones.') })
+    listarEnlaces(viajeId, abortar.signal).then(enlaces => {
+      if (abortar.signal.aborted) return
+      setEnlaces(enlaces); setErrorListado('')
+    }).catch(() => { if (!abortar.signal.aborted) setErrorListado('No se pudieron consultar los enlaces.') })
       .finally(() => { if (!abortar.signal.aborted) setCargando(false) })
     return () => abortar.abort()
   }, [viajeId, consulta])
@@ -51,13 +51,13 @@ export function CompartirViaje({ viajeId, onVolver }: { viajeId: string; onVolve
       if (enlace) {
         await revocarEnlace(viajeId, enlace.id, abortar.signal)
         if (!abortar.signal.aborted) {
-          setEnlaces(actuales => actuales.map(e => e.id === enlace.id ? { ...e, activo: false, ruta: null, revocadoEn: new Date().toISOString() } : e))
+          setEnlaces(await listarEnlaces(viajeId, abortar.signal))
           setMensaje('Enlace revocado. Tu viaje sigue disponible en tu cuenta.')
         }
       } else {
-        const nuevo = await crearEnlace(viajeId, seleccion, abortar.signal)
+        await crearEnlace(viajeId, seleccion, abortar.signal)
         if (!abortar.signal.aborted) {
-          setEnlaces(actuales => [nuevo, ...actuales.filter(e => e.id !== nuevo.id)])
+          setEnlaces(await listarEnlaces(viajeId, abortar.signal))
           setMensaje('Enlace preparado. Puedes copiarlo y enviarlo.')
         }
       }

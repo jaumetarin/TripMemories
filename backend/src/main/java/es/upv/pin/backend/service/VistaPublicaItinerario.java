@@ -43,13 +43,13 @@ public class VistaPublicaItinerario {
     }
 
     private boolean mismaDireccion(String a, String b) {
-        return a != null && b != null && !a.isBlank() && normalizarDireccion(a).equals(normalizarDireccion(b));
+        return a != null && b != null && !normalizarDireccion(a).isBlank() && normalizarDireccion(a).equals(normalizarDireccion(b));
     }
 
     private String normalizarDireccion(String texto) {
         return java.text.Normalizer.normalize(texto.toLowerCase(java.util.Locale.ROOT), java.text.Normalizer.Form.NFD)
                 .replaceAll("\\p{M}+", "").replaceAll("\\bc\\s*/", "calle ")
-                .replaceAll("\\bav(?:da)?\\b\\.?", "avenida ").replaceAll("[^a-z0-9]+", " ").strip();
+                .replaceAll("\\bav(?:da)?\\b\\.?", "avenida ").replaceAll("[^\\p{L}\\p{N}]+", " ").strip();
     }
 
     private boolean mismoTexto(String a, String b) {

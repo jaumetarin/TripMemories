@@ -47,13 +47,14 @@ public class CompartirItinerarioService {
             if (!enlaces.cuentaVerificada(usuarioId)) {
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Verifica tu correo para compartir el viaje.");
             }
-            var version = consultas.recuperarVersionEnTransaccion(usuarioId, viajeId, versionId);
+
             // PostgreSQL conserva microsegundos: devolver la misma fecha al crear y al releer.
             var ahora = reloj.instant().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
             enlaces.retirarCaducado(versionId, ahora);
             var existente = enlaces.vigente(versionId, ahora);
             // Repetir el clic no crea enlaces nuevos ni prolonga la vigencia.
-            if (existente.isPresent()) return respuesta(existente.get(), ahora);
+            if (existente.isPresent() && enlaces.perteneceVersion(usuarioId, viajeId, versionId)) return respuesta(existente.get(), ahora);
+            var version = consultas.recuperarVersionEnTransaccion(usuarioId, viajeId, versionId);
             byte[] secreto = new byte[32];
             aleatorio.nextBytes(secreto);
             String token = Base64.getUrlEncoder().withoutPadding().encodeToString(secreto);

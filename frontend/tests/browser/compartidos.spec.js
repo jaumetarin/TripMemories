@@ -115,8 +115,9 @@ test('permite revocar con el reloj adelantado aunque falle el historial de versi
   await page.route('**/api/viajes', route => route.fulfill({ json: [summary] }))
   await page.route(`**/api/viajes/${id}`, route => route.fulfill({ json: trip }))
   await page.route(`**/api/viajes/${id}/versiones`, route => route.fulfill({ status: 503, json: {} }))
-  await page.route(`**/api/viajes/${id}/enlaces`, route => route.fulfill({ json: [enlace] }))
-  await page.route(`**/api/viajes/${id}/enlaces/${enlace.id}`, route => route.fulfill({ status: 204 }))
+  let revocado = false
+  await page.route(`**/api/viajes/${id}/enlaces`, route => route.fulfill({ json: [{ ...enlace, activo: !revocado, ruta: revocado ? null : enlace.ruta, revocadoEn: revocado ? enlace.creadoEn : null }] }))
+  await page.route(`**/api/viajes/${id}/enlaces/${enlace.id}`, route => { revocado = true; return route.fulfill({ status: 204 }) })
   await page.goto('/tests/browser/harness.html?screen=viajes')
   await page.getByRole('button', { name: /^Abrir itinerario:/ }).click()
   await page.getByRole('button', { name: 'Compartir itinerario', exact: true }).click()
