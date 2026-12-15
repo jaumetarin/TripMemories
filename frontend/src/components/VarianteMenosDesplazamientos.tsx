@@ -48,6 +48,11 @@ export function VarianteMenosDesplazamientos({ viaje, onCerrar, onGuardado }: Pr
 
   const propuesta = variante?.propuesta ?? null
   const avisos = (propuesta?.propuesta.incidencias ?? []).filter(i => i.nivel === 'AVISO')
+  // Un solo aviso agrupado y sin duplicados para los horarios sin confirmar; el resto, sin repetir.
+  const horarios = [...new Set(avisos.filter(a => a.codigo === 'HORARIO_NO_CONFIRMADO')
+    .map(a => /«(.+?)»/.exec(a.mensaje)?.[1] ?? a.mensaje))]
+  const otrosAvisos = [...new Set(avisos.filter(a => a.codigo !== 'HORARIO_NO_CONFIRMADO').map(a => a.mensaje))]
+  const cambiados = variante?.dias.filter(d => d.ordenCambiado).length ?? 0
   const obligatorios = variante?.obligatoriosConservados ?? []
   // Solo se anuncia una reducción si la variante es viable y realmente recorre menos que el original.
   const reduce = !!variante?.viable && variante.metrosVariante !== null && variante.metrosVariante < variante.metrosOriginal
@@ -91,11 +96,14 @@ export function VarianteMenosDesplazamientos({ viaje, onCerrar, onGuardado }: Pr
         <li><strong>−{distancia(variante.ahorroMetros ?? 0)}</strong> {variante.ahorroPorcentaje !== null ? `(${variante.ahorroPorcentaje} % menos)` : 'menos'}</li>
         <li><strong>{obligatorios.length}</strong> {obligatorios.length === 1 ? 'obligatorio conservado' : 'obligatorios conservados'}</li>
       </ul>
-      <p className="variante-nota">{variante.explicacion}</p>
-      {variante.motivos.length > 0 && <ul className="variante-lista">{variante.motivos.map(m => <li key={m}>{m}</li>)}</ul>}
+      <p className="variante-nota">Se reordenan {cambiados === 1 ? '1 día' : `${cambiados} días`} respetando horarios y obligatorios. El original queda en el historial de versiones.</p>
 
       {avisos.length > 0 && <div className="variante-avisos">
-        <ul className="variante-lista">{avisos.map((a, i) => <li key={i}>{a.mensaje}</li>)}</ul>
+        {horarios.length > 0 && <details>
+          <summary>{horarios.length === 1 ? '1 sitio tiene el horario sin confirmar' : `${horarios.length} sitios tienen el horario sin confirmar`}. Revísalos antes de ir.</summary>
+          <ul className="variante-lista">{horarios.map(n => <li key={n}>{n}</li>)}</ul>
+        </details>}
+        {otrosAvisos.length > 0 && <ul className="variante-lista">{otrosAvisos.map(m => <li key={m}>{m}</li>)}</ul>}
         <label><input type="checkbox" checked={aceptarAvisos} onChange={e => setAceptarAvisos(e.target.checked)} disabled={guardando} /> He revisado los avisos</label>
       </div>}
 
@@ -105,7 +113,12 @@ export function VarianteMenosDesplazamientos({ viaje, onCerrar, onGuardado }: Pr
         <button className="boton boton-secundario" type="button" disabled={guardando} onClick={onCerrar}>Mantener el original</button>
       </div>
 
-      <details className="variante-comparacion" open>
+      {variante.motivos.length > 0 && <details className="variante-comparacion variante-sin-cambios">
+        <summary>{variante.motivos.length === 1 ? '1 día mantiene su orden' : `${variante.motivos.length} días mantienen su orden`}</summary>
+        <ul className="variante-lista">{variante.motivos.map(m => <li key={m}>{m}</li>)}</ul>
+      </details>}
+
+      <details className="variante-comparacion">
         <summary>Comparación por día</summary>
         <div className="variante-tabla-contenedor">
           <table className="variante-tabla">

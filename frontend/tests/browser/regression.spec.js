@@ -1254,6 +1254,10 @@ test('menos desplazamientos: compara la distancia, guarda una nueva versión y c
   const peticiones = []
   const variante = structuredClone(editState)
   variante.modificada = true
+  const horario = nombre => ({ nivel: 'AVISO', codigo: 'HORARIO_NO_CONFIRMADO', dia: '2027-12-12', actividadId: null,
+    lugarId: nombre, mensaje: `Confirma el horario de «${nombre}» antes de ir.` })
+  variante.propuesta.incidencias = [horario('Visita 1'), horario('Visita 2'), horario('Visita 1')]
+  variante.propuesta.puedeGuardar = true
   const actual = structuredClone(trip)
   await page.route('**/api/viajes', route => route.fulfill({ json: [{ ...summary, revision: guardada ? 2 : 1 }] }))
   await page.route(`**/api/viajes/${id}`, route => route.fulfill({ json: guardada
@@ -1270,7 +1274,7 @@ test('menos desplazamientos: compara la distancia, guarda una nueva versión y c
     return route.fulfill({ json: {
       viable: true,
       explicacion: 'Variante con menos desplazamientos: de 4,2 km a 2,6 km a pie (1,6 km menos, un 38 %). Se reordenan las visitas de 1 día sin cambiarlas de día ni cambiar el restaurante. Se respetan los horarios y se conservan todos los obligatorios. El itinerario original se conserva en el historial de versiones.',
-      motivos: [],
+      motivos: ['El 13 de diciembre conserva su orden: con el orden más corto, «Visita 4» quedaría fuera de su horario.'],
       metrosOriginal: 4200, metrosVariante: 2600, ahorroMetros: 1600, ahorroPorcentaje: 38,
       dias: [{ fecha: '2027-12-12', metrosOriginal: 4200, metrosVariante: 2600, ordenCambiado: true,
         ordenOriginal: ['Visita 1', 'Visita 3', 'Visita 2'], ordenVariante: ['Visita 1', 'Visita 2', 'Visita 3'] }],
@@ -1287,6 +1291,19 @@ test('menos desplazamientos: compara la distancia, guarda una nueva versión y c
   await expect(resumen).toContainText('−1,6 km')
   await expect(resumen).toContainText('38 % menos')
   await expect(resumen).toContainText('1 obligatorio conservado')
+  // Los horarios sin confirmar se agrupan en un solo aviso, sin duplicados y plegados.
+  const avisoHorarios = page.locator('.variante-avisos summary')
+  await expect(avisoHorarios).toHaveText('2 sitios tienen el horario sin confirmar. Revísalos antes de ir.')
+  await expect(page.getByText('Confirma el horario de', { exact: false })).toHaveCount(0)
+  await expect(page.locator('.variante-sin-cambios summary')).toHaveText('1 día mantiene su orden')
+  await expect(page.getByText(/quedaría fuera de su horario/)).toBeHidden()
+  // Las cifras y los botones van antes que el detalle.
+  const guardar = page.getByRole('button', { name: 'Guardar como variante', exact: true })
+  await expect(guardar).toBeDisabled()
+  const posicionBoton = await guardar.boundingBox()
+  const posicionDetalle = await page.locator('.variante-sin-cambios').boundingBox()
+  expect(posicionBoton.y).toBeLessThan(posicionDetalle.y)
+  await page.getByLabel('He revisado los avisos').check()
   await expect(page.locator('.variante-tabla')).toContainText('4,2 km → 2,6 km')
   await expect(page.locator('.variante-tabla')).toContainText('Visita 1 → Visita 2 → Visita 3')
   await page.getByRole('button', { name: 'Original', exact: true }).click()

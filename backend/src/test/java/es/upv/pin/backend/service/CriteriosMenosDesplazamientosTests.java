@@ -80,6 +80,18 @@ class CriteriosMenosDesplazamientosTests {
     }
 
     @Test
+    void explicaLosConflictosConNombresYFechasLegibles() {
+        var torre = visita("510f1f8f15ff817c", 39.471, -0.370);
+        var horario = new es.upv.pin.backend.dto.IncidenciaEdicionDto(es.upv.pin.backend.dto.IncidenciaEdicionDto.Nivel.CONFLICTO,
+                es.upv.pin.backend.dto.IncidenciaEdicionDto.Codigo.HORARIO_INCOMPATIBLE, FECHA, torre.actividadId(), "510f1f8f15ff817c", "x");
+        var texto = CriteriosMenosDesplazamientos.motivoConflicto(List.of(horario), List.of(torre));
+        assertEquals("con el orden más corto, «Lugar 510f1f8f15ff817c» quedaría fuera de su horario", texto);
+        assertEquals("el orden más corto no encaja con los horarios y tiempos del día",
+                CriteriosMenosDesplazamientos.motivoConflicto(List.of(), List.of(torre)));
+        assertEquals("1 de marzo", CriteriosMenosDesplazamientos.dia(FECHA));
+    }
+
+    @Test
     void formateaMetrosYKilometros() {
         assertEquals("850 m", CriteriosMenosDesplazamientos.formatear(849.6));
         assertEquals("2,4 km", CriteriosMenosDesplazamientos.formatear(2400));

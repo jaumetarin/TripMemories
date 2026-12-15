@@ -844,7 +844,8 @@ class EdicionItinerarioIntegrationTests extends PostgresTest {
         var variante = menosDesplazamientos();
 
         assertSinReduccion(variante, anterior);
-        assertTrue(variante.motivos().stream().anyMatch(m -> m.contains("incumpliría horarios")), variante.motivos().toString());
+        assertTrue(variante.motivos().stream().anyMatch(m -> m.contains("conserva su orden") && m.contains("«Mirador Lejano»")
+                && m.contains(CriteriosMenosDesplazamientos.dia(fecha))), variante.motivos().toString());
         assertEquals(List.of("Mirador Lejano"), variante.obligatoriosConservados());
     }
 

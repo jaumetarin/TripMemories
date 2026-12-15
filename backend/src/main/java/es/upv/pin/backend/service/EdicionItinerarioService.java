@@ -228,12 +228,12 @@ public class EdicionItinerarioService {
                 if (lista.size() < 2) continue;
                 reordenable = true;
                 if (!CriteriosMenosDesplazamientos.tramosCompletos(diaOriginal)) {
-                    motivos.add("El " + fecha + " tiene trayectos sin distancia conocida, así que no se puede comparar con la misma medida.");
+                    motivos.add("El " + CriteriosMenosDesplazamientos.dia(fecha) + " tiene trayectos sin distancia conocida, así que no se puede comparar con la misma medida.");
                     continue;
                 }
                 var ordenes = CriteriosMenosDesplazamientos.ordenesCandidatos(latitud, longitud, lista);
                 if (ordenes.isEmpty()) {
-                    motivos.add("El " + fecha + " ya sigue el orden más cercano entre sus visitas.");
+                    motivos.add("El " + CriteriosMenosDesplazamientos.dia(fecha) + " ya sigue el orden más cercano entre sus visitas.");
                     continue;
                 }
                 // Una sola consulta con todas las rutas del día, en lugar de una por punto de salida y orden.
@@ -251,7 +251,7 @@ public class EdicionItinerarioService {
                 String motivoDia = null;
                 for (var orden : ordenes) {
                     if (!TiempoEdicion.actual().permiteConsulta()) {
-                        motivoDia = "El " + fecha + " no se pudo comprobar a tiempo y conserva su orden.";
+                        motivoDia = "El " + CriteriosMenosDesplazamientos.dia(fecha) + " no se pudo comprobar a tiempo y conserva su orden.";
                         break;
                     }
                     var prueba = proponer(borrador, fecha, orden, sesion);
@@ -261,16 +261,15 @@ public class EdicionItinerarioService {
                         // Un fallo puntual no descarta las mejoras de otros días: este día conserva su orden.
                         if (mejor == null) {
                             diasSinRutas++;
-                            motivoDia = "El " + fecha + " no se pudo comprobar porque el servicio de rutas no respondió, así que conserva su orden.";
+                            motivoDia = "El " + CriteriosMenosDesplazamientos.dia(fecha) + " no se pudo comprobar porque el servicio de rutas no respondió, así que conserva su orden.";
                         }
                         break;
                     }
-                    var conflictos = new ArrayList<String>(incidencias.stream().filter(i -> i.nivel() == Nivel.CONFLICTO)
-                            .map(IncidenciaEdicionDto::mensaje).toList());
-                    conflictos.addAll(validador.validar(List.of(dia), config.preferencias()).incidencias());
-                    if (!conflictos.isEmpty()) {
-                        if (motivoDia == null) motivoDia = "El " + fecha + " tiene un orden más cercano, pero incumpliría horarios "
-                                + "o la disponibilidad (" + conflictos.getFirst() + "), así que conserva su orden.";
+                    var conflictos = incidencias.stream().filter(i -> i.nivel() == Nivel.CONFLICTO).toList();
+                    if (!conflictos.isEmpty() || !validador.validar(List.of(dia), config.preferencias()).incidencias().isEmpty()) {
+                        // Mensaje en lenguaje claro: nunca identificadores internos de lugares.
+                        if (motivoDia == null) motivoDia = "El " + CriteriosMenosDesplazamientos.dia(fecha) + " conserva su orden: "
+                                + CriteriosMenosDesplazamientos.motivoConflicto(conflictos, lista) + ".";
                         continue;
                     }
                     double metros = CriteriosMenosDesplazamientos.metros(dia);
@@ -278,7 +277,7 @@ public class EdicionItinerarioService {
                         mejor = prueba;
                         mejorMetros = metros;
                     } else if (motivoDia == null) {
-                        motivoDia = "El " + fecha + " tiene un orden más cercano en línea recta, pero por las calles no acorta el recorrido ("
+                        motivoDia = "El " + CriteriosMenosDesplazamientos.dia(fecha) + " tiene un orden más cercano en línea recta, pero por las calles no acorta el recorrido ("
                                 + CriteriosMenosDesplazamientos.formatear(metros) + " frente a "
                                 + CriteriosMenosDesplazamientos.formatear(metrosDia) + ").";
                     }
@@ -309,7 +308,7 @@ public class EdicionItinerarioService {
             var conflictos = propuesta.propuesta().incidencias().stream().filter(i -> i.nivel() == Nivel.CONFLICTO)
                     .map(IncidenciaEdicionDto::mensaje).distinct().toList();
             if (!conflictos.isEmpty()) {
-                conflictos.forEach(c -> motivos.add("Conflicto al reorganizar: " + c));
+                motivos.add("Al combinar los días reordenados el plan tendría conflictos de horarios o tiempos.");
                 return sinMejora("No hay una variante con menos desplazamientos que respete horarios y obligatorios. "
                         + "Tu itinerario se mantiene sin cambios.", motivos, metrosOriginal, obligatorios);
             }

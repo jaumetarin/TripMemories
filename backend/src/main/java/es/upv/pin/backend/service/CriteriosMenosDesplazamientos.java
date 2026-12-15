@@ -128,6 +128,32 @@ public final class CriteriosMenosDesplazamientos {
         }
     }
 
+    private static final java.time.format.DateTimeFormatter DIA =
+            java.time.format.DateTimeFormatter.ofPattern("d 'de' MMMM", Locale.forLanguageTag("es-ES"));
+
+    /** Fecha legible para los motivos, por ejemplo «6 de abril». */
+    public static String dia(java.time.LocalDate fecha) {
+        return fecha.format(DIA);
+    }
+
+    /** Explica por qué un orden más corto no vale, con el nombre del lugar y sin identificadores internos. */
+    public static String motivoConflicto(List<es.upv.pin.backend.dto.IncidenciaEdicionDto> conflictos, List<Visita> visitas) {
+        for (var conflicto : conflictos) {
+            var nombre = visitas.stream().filter(v -> v.candidato().lugar().id().equals(conflicto.lugarId()))
+                    .map(v -> v.candidato().lugar().nombre()).findFirst().orElse(null);
+            if (nombre == null) continue;
+            switch (conflicto.codigo()) {
+                case HORARIO_INCOMPATIBLE -> { return "con el orden más corto, «" + nombre + "» quedaría fuera de su horario"; }
+                case DISPONIBILIDAD_EXCEDIDA -> { return "con el orden más corto, «" + nombre + "» no cabría en el día"; }
+                default -> { }
+            }
+        }
+        if (conflictos.stream().anyMatch(c -> c.codigo() == es.upv.pin.backend.dto.IncidenciaEdicionDto.Codigo.DISTANCIA_EXCEDIDA)) {
+            return "con el orden más corto, algún trayecto superaría la distancia máxima";
+        }
+        return "el orden más corto no encaja con los horarios y tiempos del día";
+    }
+
     public static String formatear(double metros) {
         if (metros < 1000) return Math.round(metros) + " m";
         return String.format(Locale.forLanguageTag("es-ES"), "%.1f km", metros / 1000);
