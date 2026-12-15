@@ -32,7 +32,7 @@ public class ViajeRepository {
                        fecha_inicio, fecha_fin,
                        actualizado_en, revision, eliminando_recuerdos
                 FROM viaje
-                WHERE usuario_id = :usuarioId AND eliminado_en IS NULL
+                WHERE usuario_id = :usuarioId AND eliminado_en IS NULL AND tipo = 'planificado'
                 ORDER BY actualizado_en DESC, id
                 """)
                 .param("usuarioId", usuarioId)

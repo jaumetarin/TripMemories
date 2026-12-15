@@ -22,6 +22,18 @@ public class AlbumRepository {
                     ORDER BY f.subido_en DESC,f.id DESC LIMIT 1) AS portada
             FROM album a JOIN viaje v ON v.id=a.viaje_id WHERE v.usuario_id=:usuario AND NOT v.eliminando_recuerdos
             """;
+    public UUID crearViajeExterno(UUID usuario, ViajeExternoDto entrada) {
+        UUID viaje = jdbc.sql("""
+                INSERT INTO viaje(usuario_id,titulo,destino,tipo,fecha_inicio,fecha_fin)
+                VALUES(:usuario,:titulo,:destino,'externo',:inicio,:fin) RETURNING id
+                """).param("usuario",usuario).param("titulo",entrada.titulo().strip())
+                .param("destino",entrada.destino().strip()).param("inicio",entrada.fechaInicio())
+                .param("fin",entrada.fechaFin()).query(UUID.class).single();
+        jdbc.sql("INSERT INTO album(viaje_id,titulo) VALUES(:viaje,:titulo)")
+                .param("viaje",viaje).param("titulo","Recuerdos de " + entrada.destino().strip().substring(0,Math.min(147,entrada.destino().strip().length()))).update();
+        return viaje;
+    }
+
     public List<AlbumDto> listar(UUID usuario) {
         return jdbc.sql(ALBUMES + " ORDER BY v.fecha_inicio DESC NULLS LAST,a.id")
                 .param("usuario",usuario).query((r,n) -> album(r)).list();

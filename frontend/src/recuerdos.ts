@@ -87,3 +87,11 @@ export async function cambiarLugarFoto(id: string, lugar: Foto['lugar'], signal:
   if (!esFoto(datos)) throw new Error('No se ha podido confirmar el lugar. Actualiza el álbum.')
   return datos
 }
+
+export async function crearViajeExterno(entrada: { titulo: string; destino: string; fechaInicio: string | null; fechaFin: string | null }, signal: AbortSignal): Promise<Album> {
+  const datos = await leer(await peticionApi('/api/albumes/externos', {
+    method: 'POST', signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(entrada),
+  }))
+  if (!esAlbum(datos)) throw new Error('No se pudo confirmar el viaje. Actualiza los álbumes antes de reintentar.')
+  return datos
+}

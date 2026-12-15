@@ -27,6 +27,12 @@ public class AlbumController {
         eliminacion.eliminar(usuario.getId(),id);
         return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
     }
+    @PostMapping("/albumes/externos")
+    public ResponseEntity<AlbumDto> crearExterno(@jakarta.validation.Valid @RequestBody ViajeExternoDto entrada,
+            @AuthenticationPrincipal UsuarioAutenticado usuario) {
+        return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore())
+                .body(servicio.crearExterno(usuario.getId(),entrada));
+    }
     @GetMapping("/albumes")
     public ResponseEntity<List<AlbumDto>> listar(@AuthenticationPrincipal UsuarioAutenticado usuario) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(servicio.listar(usuario.getId()));

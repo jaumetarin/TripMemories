@@ -1,3 +1,4 @@
+import { ViajeExterno } from '../components/ViajeExterno'
 import { LugarFoto } from '../components/LugarFoto'
 import { useEffect, useRef, useState } from 'react'
 import type { SubmitEvent } from 'react'
@@ -99,6 +100,7 @@ function ConfirmarEliminarAlbum({ album, ocupado, error, onCancelar, onConfirmar
   </dialog>
 }
 export function MisRecuerdos({ viajeInicialId, onVerViajes }: Props) {
+  const [creandoExterno, setCreandoExterno] = useState(false)
   const [revisionFotos, setRevisionFotos] = useState(0)
   const [albumes, setAlbumes] = useState<Album[]>([]), [contenido, setContenido] = useState<ContenidoAlbum | null>(null)
   const [cargando, setCargando] = useState(true), [ocupado, setOcupado] = useState(false)
@@ -221,6 +223,10 @@ export function MisRecuerdos({ viajeInicialId, onVerViajes }: Props) {
   const indice = disponibles.findIndex(f => f.id === seleccion), foto = disponibles[indice]
   const archivoExcesivo = !!archivo && !!contenido && archivo.size > contenido.limites.maxArchivoBytes
   return <section className="mis-recuerdos" aria-labelledby="recuerdos-titulo">
+    {!contenido && <button className="boton boton-secundario" disabled={cargando || ocupado} onClick={() => setCreandoExterno(true)}>Registrar viaje externo</button>}
+    {creandoExterno && <ViajeExterno onCancelar={() => setCreandoExterno(false)} onCreado={album => {
+      setCreandoExterno(false); setAlbumes(actual => [album,...actual]); void abrir(album.id)
+    }} />}
     {contenido && <button className="boton-volver" type="button" disabled={ocupado} onClick={volver}>← Todos los álbumes</button>}
     <div className="recuerdos-encabezado"><div>
     <h1 id="recuerdos-titulo" ref={titulo} tabIndex={-1}>{contenido ? contenido.album.titulo : 'Mis recuerdos'}</h1>

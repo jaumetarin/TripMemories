@@ -77,6 +77,27 @@ class AlbumIntegrationTests extends PostgresTest {
                 List.of(),false,0,0,List.of(),false);
         return viajes.guardarNuevo(usuario,new GuardarViajeDto("Vacaciones en Valencia"),config,plan);
     }
+    @Test void registraViajeExternoLargoConAlbumYFotosSinItinerario() throws Exception {
+        var entrada = new ViajeExternoDto("Viaje por mi cuenta","Japón",LocalDate.of(2025,1,1),LocalDate.of(2025,2,1));
+        mvc.perform(post("/api/albumes/externos").with(user(propietario)).contentType("application/json")
+                .content(json.writeValueAsString(entrada))).andExpect(status().isForbidden());
+        String respuesta = mvc.perform(post("/api/albumes/externos").with(user(propietario)).with(csrf())
+                .contentType("application/json").content(json.writeValueAsString(entrada)))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        var creado = json.readValue(respuesta,AlbumDto.class);
+        assertTrue(albumes.propio(ajeno.getId(),creado.id()).isEmpty());
+        assertEquals(0,jdbc.sql("SELECT count(*) FROM itinerario WHERE viaje_id=:id").param("id",creado.viajeId()).query(Integer.class).single());
+        assertEquals("externo",jdbc.sql("SELECT tipo FROM viaje WHERE id=:id").param("id",creado.viajeId()).query(String.class).single());
+        subir(creado.id(),imagen).andExpect(status().isCreated());
+        assertEquals(1,albumes.fotos(propietario.getId(),creado.id()).size());
+        mvc.perform(post("/api/albumes/externos").with(user(propietario)).with(csrf()).contentType("application/json")
+                .content(json.writeValueAsString(new ViajeExternoDto("Otro","Roma",null,null))))
+                .andExpect(status().isCreated());
+        mvc.perform(post("/api/albumes/externos").with(user(propietario)).with(csrf()).contentType("application/json")
+                .content(json.writeValueAsString(new ViajeExternoDto("Otro","Roma",LocalDate.of(2025,2,1),LocalDate.of(2025,1,1)))))
+                .andExpect(status().isBadRequest());
+    }
+
     @Test void cambiaYRetiraLugarSinDuplicarNiMoverLaFoto() throws Exception {
         var foto = subir();
         String ruta = "/api/fotos/" + foto.id() + "/lugar";

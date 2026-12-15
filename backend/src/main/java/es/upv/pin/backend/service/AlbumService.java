@@ -26,6 +26,17 @@ public class AlbumService {
     public AlbumService(AlbumRepository albumes, AlmacenamientoFotos archivos, ValidadorFotos validador, TransactionTemplate transacciones, PlanService planes) {
         this.albumes=albumes; this.archivos=archivos; this.validador=validador; this.transacciones=transacciones; this.planes=planes;
     }
+    public AlbumDto crearExterno(UUID usuario, ViajeExternoDto entrada) {
+        if ((entrada.fechaInicio() == null) != (entrada.fechaFin() == null)
+                || entrada.fechaInicio() != null && entrada.fechaFin().isBefore(entrada.fechaInicio()))
+            throw new IllegalArgumentException("Indica ambas fechas en orden o deja ambas vacías.");
+        return transacciones.execute(tx -> {
+            albumes.bloquearCuenta(usuario);
+            UUID viaje = albumes.crearViajeExterno(usuario,entrada);
+            return albumes.listar(usuario).stream().filter(a -> a.viajeId().equals(viaje)).findFirst().orElseThrow();
+        });
+    }
+
     public List<AlbumDto> listar(UUID usuario) { return albumes.listar(usuario); }
     private AlbumDto album(UUID usuario, UUID id) {
         return albumes.propio(usuario,id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,"No se ha encontrado el álbum."));
