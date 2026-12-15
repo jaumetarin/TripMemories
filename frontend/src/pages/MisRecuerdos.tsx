@@ -1,3 +1,4 @@
+import { RecuerdosPorLugar } from '../components/RecuerdosPorLugar'
 import { ViajeExterno } from '../components/ViajeExterno'
 import { LugarFoto } from '../components/LugarFoto'
 import { useEffect, useRef, useState } from 'react'
@@ -100,6 +101,7 @@ function ConfirmarEliminarAlbum({ album, ocupado, error, onCancelar, onConfirmar
   </dialog>
 }
 export function MisRecuerdos({ viajeInicialId, onVerViajes }: Props) {
+  const [porLugar, setPorLugar] = useState(false)
   const [busquedaViaje, setBusquedaViaje] = useState('')
   const normalizar = (texto: string) => texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('es').trim()
   const [creandoExterno, setCreandoExterno] = useState(false)
@@ -225,7 +227,12 @@ export function MisRecuerdos({ viajeInicialId, onVerViajes }: Props) {
   const pendientes = contenido?.fotos.filter(f => f.estado !== 'DISPONIBLE') ?? []
   const indice = disponibles.findIndex(f => f.id === seleccion), foto = disponibles[indice]
   const archivoExcesivo = !!archivo && !!contenido && archivo.size > contenido.limites.maxArchivoBytes
+  if (porLugar) return <section className="mis-recuerdos"><h1>Recuerdos por lugar</h1>
+    <button className="boton"onClick={() => setPorLugar(false)}>Volver a los álbumes</button>
+    <RecuerdosPorLugar onAlbum={id => { setPorLugar(false); void abrir(id) }} />
+  </section>
   return <section className="mis-recuerdos" aria-labelledby="recuerdos-titulo">
+    {!contenido && <button className="boton" disabled={cargando || ocupado} onClick={() => setPorLugar(true)}>Ver recuerdos por lugar</button>}
     {!contenido && <button className="boton boton-secundario" disabled={cargando || ocupado} onClick={() => setCreandoExterno(true)}>Registrar viaje externo</button>}
     {creandoExterno && <ViajeExterno onCancelar={() => setCreandoExterno(false)} onCreado={album => {
       setCreandoExterno(false); setAlbumes(actual => [album,...actual]); void abrir(album.id)

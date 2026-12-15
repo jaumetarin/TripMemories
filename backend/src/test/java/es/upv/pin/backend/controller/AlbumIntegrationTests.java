@@ -77,6 +77,32 @@ class AlbumIntegrationTests extends PostgresTest {
                 List.of(),false,0,0,List.of(),false);
         return viajes.guardarNuevo(usuario,new GuardarViajeDto("Vacaciones en Valencia"),config,plan);
     }
+    @Test void consultaPorLugarAgrupaViajesYRespetaPropiedadYCambios() throws Exception {
+        var primera = subir();
+        var otroViaje = viaje(propietario.getId());
+        var otroAlbum = albumes.listar(propietario.getId()).stream().filter(a -> a.viajeId().equals(otroViaje)).findFirst().orElseThrow();
+        var segunda = json.readValue(subir(otroAlbum.id(),imagen).andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsByteArray(),FotoDto.class);
+        var lugar = new LugarFotoDto("Museo compartido", "Calle 1, Valencia");
+        for (var foto : List.of(primera,segunda)) {
+            mvc.perform(put("/api/fotos/"+foto.id()+"/lugar").with(user(propietario)).with(csrf())
+                    .contentType("application/json").content(json.writeValueAsString(lugar))).andExpect(status().isOk());
+        }
+        var fotos = albumes.recuerdosPorLugar(propietario.getId());
+        assertEquals(2,fotos.size());
+        assertEquals(1,fotos.stream().map(RecuerdoLugarDto::lugarId).distinct().count());
+        assertEquals(2,fotos.stream().map(RecuerdoLugarDto::albumId).distinct().count());
+        mvc.perform(get("/api/recuerdos/lugares").with(user(ajeno))).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(get("/api/recuerdos/lugares")).andExpect(status().isUnauthorized());
+        mvc.perform(put("/api/fotos/"+primera.id()+"/lugar").with(user(propietario)).with(csrf())
+                .contentType("application/json").content(json.writeValueAsString(new LugarFotoDto("Parque","Calle 2, Valencia"))))
+                .andExpect(status().isOk());
+        assertEquals(2,albumes.recuerdosPorLugar(propietario.getId()).stream().map(RecuerdoLugarDto::lugarId).distinct().count());
+        mvc.perform(delete("/api/fotos/"+primera.id()+"/lugar").with(user(propietario)).with(csrf())).andExpect(status().isOk());
+        assertEquals(1,albumes.recuerdosPorLugar(propietario.getId()).size());
+        assertEquals(1,albumes.fotos(propietario.getId(),album).size());
+    }
+
     @Test void registraViajeExternoLargoConAlbumYFotosSinItinerario() throws Exception {
         var entrada = new ViajeExternoDto("Viaje por mi cuenta","Japón",LocalDate.of(2025,1,1),LocalDate.of(2025,2,1));
         mvc.perform(post("/api/albumes/externos").with(user(propietario)).contentType("application/json")

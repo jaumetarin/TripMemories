@@ -95,3 +95,15 @@ export async function crearViajeExterno(entrada: { titulo: string; destino: stri
   if (!esAlbum(datos)) throw new Error('No se pudo confirmar el viaje. Actualiza los álbumes antes de reintentar.')
   return datos
 }
+
+export interface RecuerdoLugar {
+  lugarId: string; nombre: string; direccion: string | null; albumId: string; viajeTitulo: string; foto: Foto
+}
+export async function listarRecuerdosLugar(signal: AbortSignal): Promise<RecuerdoLugar[]> {
+  const datos = await leer(await peticionApi('/api/recuerdos/lugares', { signal }))
+  if (!Array.isArray(datos) || !datos.every(d => objeto(d) && typeof d.lugarId === 'string'
+    && typeof d.nombre === 'string' && (d.direccion === null || typeof d.direccion === 'string')
+    && esId(d.albumId) && typeof d.viajeTitulo === 'string' && esFoto(d.foto)))
+    throw new Error('No se pudieron consultar los recuerdos por lugar.')
+  return datos
+}

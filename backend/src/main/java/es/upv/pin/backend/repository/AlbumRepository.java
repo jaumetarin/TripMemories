@@ -56,6 +56,23 @@ public class AlbumRepository {
                 """).param("usuario",usuario).param("id",id)
                 .query((r,n) -> new FotoPrivada(foto(r),r.getObject("album_id",UUID.class),r.getString("ruta_privada"),r.getString("ruta_miniatura"))).optional();
     }
+    public List<RecuerdoLugarDto> recuerdosPorLugar(UUID usuario) {
+        return jdbc.sql("""
+                SELECT f.*, a.id AS origen_album, v.titulo AS origen_viaje,
+                    COALESCE(f.lugar_id_libre, act.lugar_id) AS lugar_clave,
+                    COALESCE(f.lugar_nombre_libre, act.lugar_nombre) AS lugar_nombre
+                FROM archivo_multimedia f JOIN album a ON a.id=f.album_id JOIN viaje v ON v.id=a.viaje_id
+                LEFT JOIN actividad act ON act.id=f.actividad_id
+                WHERE v.usuario_id=:usuario AND NOT v.eliminando_recuerdos AND NOT a.eliminando
+                    AND f.tipo='foto' AND f.estado='DISPONIBLE'
+                    AND COALESCE(f.lugar_id_libre,act.lugar_id) IS NOT NULL
+                    AND COALESCE(f.lugar_nombre_libre,act.lugar_nombre) IS NOT NULL
+                ORDER BY lugar_nombre, f.subido_en DESC, f.id
+                """).param("usuario",usuario).query((r,n) -> new RecuerdoLugarDto(
+                        r.getString("lugar_clave"),r.getString("lugar_nombre"),r.getString("lugar_direccion"),
+                        r.getObject("origen_album",UUID.class),r.getString("origen_viaje"),foto(r))).list();
+    }
+
     public boolean cambiarLugar(UUID usuario, UUID id, LugarFotoDto lugar) {
         String clave = lugar == null ? null : java.util.UUID.nameUUIDFromBytes(
                 (lugar.nombre().strip().toLowerCase(java.util.Locale.ROOT) + "|" + lugar.direccion().strip().toLowerCase(java.util.Locale.ROOT))

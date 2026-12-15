@@ -37,6 +37,8 @@ public class AlbumService {
         });
     }
 
+    public List<RecuerdoLugarDto> recuerdosPorLugar(UUID usuario) { return albumes.recuerdosPorLugar(usuario); }
+
     public List<AlbumDto> listar(UUID usuario) { return albumes.listar(usuario); }
     private AlbumDto album(UUID usuario, UUID id) {
         return albumes.propio(usuario,id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,"No se ha encontrado el álbum."));

@@ -33,6 +33,10 @@ public class AlbumController {
         return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore())
                 .body(servicio.crearExterno(usuario.getId(),entrada));
     }
+    @GetMapping("/recuerdos/lugares")
+    public ResponseEntity<List<RecuerdoLugarDto>> recuerdosPorLugar(@AuthenticationPrincipal UsuarioAutenticado usuario) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(servicio.recuerdosPorLugar(usuario.getId()));
+    }
     @GetMapping("/albumes")
     public ResponseEntity<List<AlbumDto>> listar(@AuthenticationPrincipal UsuarioAutenticado usuario) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(servicio.listar(usuario.getId()));
