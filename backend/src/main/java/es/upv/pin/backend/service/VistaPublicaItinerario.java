@@ -35,11 +35,21 @@ public class VistaPublicaItinerario {
 
     private boolean esAlojamiento(String id, String nombre, String direccion, Double latitud, Double longitud, ConfiguracionItinerarioDto configuracion) {
         var alojamiento = configuracion.alojamientoLocalizado();
-        return mismoTexto(direccion, configuracion.alojamiento()) || mismoTexto(nombre, configuracion.alojamiento())
+        return mismaDireccion(direccion, configuracion.alojamiento()) || mismoTexto(nombre, configuracion.alojamiento())
                 || alojamiento != null && (Objects.equals(id, alojamiento.id())
-                || mismoTexto(nombre, alojamiento.nombre()) || mismoTexto(direccion, alojamiento.direccion())
-                || latitud != null && longitud != null && Objects.equals(latitud, alojamiento.latitud())
-                && Objects.equals(longitud, alojamiento.longitud()));
+                || mismoTexto(nombre, alojamiento.nombre()) || mismaDireccion(direccion, alojamiento.direccion())
+                || latitud != null && longitud != null && alojamiento.latitud() != null && alojamiento.longitud() != null
+                && Math.hypot((latitud - alojamiento.latitud()) * 111320, (longitud - alojamiento.longitud()) * 111320 * Math.cos(Math.toRadians(latitud))) <= 12);
+    }
+
+    private boolean mismaDireccion(String a, String b) {
+        return a != null && b != null && !a.isBlank() && normalizarDireccion(a).equals(normalizarDireccion(b));
+    }
+
+    private String normalizarDireccion(String texto) {
+        return java.text.Normalizer.normalize(texto.toLowerCase(java.util.Locale.ROOT), java.text.Normalizer.Form.NFD)
+                .replaceAll("\\p{M}+", "").replaceAll("\\bc\\s*/", "calle ")
+                .replaceAll("\\bav(?:da)?\\b\\.?", "avenida ").replaceAll("[^a-z0-9]+", " ").strip();
     }
 
     private boolean mismoTexto(String a, String b) {

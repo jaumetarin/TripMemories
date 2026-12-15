@@ -20,12 +20,21 @@ public class EnlaceCompartidoRepository {
 
     public List<Guardado> listar(UUID usuarioId, UUID viajeId) {
         return jdbc.sql("""
-                SELECT e.*, i.version FROM enlace_compartido e
+                SELECT e.id, e.itinerario_id, e.token, e.creado_en, e.caduca_en, e.revocado_en, i.version FROM enlace_compartido e
                 JOIN itinerario i ON i.id = e.itinerario_id JOIN viaje v ON v.id = i.viaje_id
                 WHERE v.id = :viaje AND v.usuario_id = :usuario AND v.eliminado_en IS NULL
                     AND NOT v.eliminando_recuerdos
                 ORDER BY e.creado_en DESC, e.id
                 """).param("viaje", viajeId).param("usuario", usuarioId).query(Guardado::leer).list();
+    }
+
+    public Optional<Guardado> vigente(UUID versionId, Instant ahora) {
+        return jdbc.sql("""
+                SELECT e.id, e.itinerario_id, e.token, e.creado_en, e.caduca_en, e.revocado_en, i.version
+                FROM enlace_compartido e JOIN itinerario i ON i.id = e.itinerario_id
+                WHERE e.itinerario_id = :version AND e.revocado_en IS NULL AND e.caduca_en > :ahora
+                """).param("version", versionId).param("ahora", OffsetDateTime.ofInstant(ahora, java.time.ZoneOffset.UTC))
+                .query(Guardado::leer).optional();
     }
 
     public void retirarCaducado(UUID versionId, Instant ahora) {

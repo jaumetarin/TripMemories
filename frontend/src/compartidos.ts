@@ -39,6 +39,11 @@ async function gestionar(viajeId: string, signal: AbortSignal, metodo = 'GET', c
     headers: { Accept: 'application/json', ...(cuerpo ? { 'Content-Type': 'application/json' } : {}) },
     body: cuerpo ? JSON.stringify(cuerpo) : undefined,
   })
+  if (metodo === 'DELETE' && respuesta.ok && respuesta.status !== 204) {
+    const enlaces = await listarEnlaces(viajeId, signal)
+    if (enlaces.some(e => e.id === enlaceId && !e.activo && e.revocadoEn)) return null
+    throw new Error('No se ha podido confirmar la revocación. Actualiza los enlaces antes de reintentar.')
+  }
   const datos: unknown = respuesta.status === 204 ? null : await respuesta.json().catch(() => null)
   if (!respuesta.ok) throw new Error(objeto(datos) && typeof datos.mensaje === 'string' ? datos.mensaje : 'No se ha podido completar la operación del enlace. Vuelve a consultar su estado.')
   return datos

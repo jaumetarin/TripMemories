@@ -36,14 +36,14 @@ test('propietario: elige versión, evita doble creación y confirma revocación 
   })
   await page.route(`**/api/viajes/${id}/enlaces/${enlace.id}`, route => {
     revocaciones++
-    if (revocaciones === 1) return route.fulfill({ status: 503, json: { mensaje: 'No se ha podido confirmar la revocación.' } })
+    if (revocaciones === 1) return route.fulfill({ status: 202, json: {} })
     enlaces = [{ ...enlace, activo: false, ruta: null, revocadoEn: '2026-12-02T12:01:00Z' }]
     return route.fulfill({ status: 204 })
   })
   await page.goto('/tests/browser/harness.html?screen=viajes')
   await page.getByRole('button', { name: /^Abrir itinerario:/ }).click()
   await page.getByRole('button', { name: 'Compartir itinerario', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Compartir itinerario' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Compartir itinerario' })).toBeFocused()
   await page.getByLabel('Versión que quieres compartir').selectOption(version)
   await page.getByRole('button', { name: 'Crear o consultar enlace', exact: true }).evaluate(boton => { boton.click(); boton.click() })
   await expect(page.getByLabel('Dirección para compartir la versión 1')).toHaveValue(new RegExp('#compartir=' + token))
@@ -60,7 +60,7 @@ test('propietario: elige versión, evita doble creación y confirma revocación 
   await expect(page.getByRole('status')).toContainText('Enlace revocado')
   await expect(page.getByLabel('Dirección para compartir la versión 1')).toHaveCount(0)
   await page.getByRole('button', { name: 'Volver al viaje', exact: false }).click()
-  await expect(page.getByRole('button', { name: 'Editar actividades', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Compartir itinerario', exact: true })).toBeFocused()
 })
 
 test('destinatario: consulta sin cuenta, días y mapa sincronizados, revocación al recargar y en otra ventana', async ({ page, context }, testInfo) => {
@@ -108,4 +108,19 @@ test('consulta fallida o caducada retira el contenido anterior y permite reinten
   estado = 404
   await page.getByRole('button', { name: 'Actualizar consulta', exact: true }).click()
   await expect(page.getByRole('alert')).toContainText('Este enlace no está disponible')
+})
+
+test('permite revocar con el reloj adelantado aunque falle el historial de versiones', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2028-01-01T00:00:00Z'))
+  await page.route('**/api/viajes', route => route.fulfill({ json: [summary] }))
+  await page.route(`**/api/viajes/${id}`, route => route.fulfill({ json: trip }))
+  await page.route(`**/api/viajes/${id}/versiones`, route => route.fulfill({ status: 503, json: {} }))
+  await page.route(`**/api/viajes/${id}/enlaces`, route => route.fulfill({ json: [enlace] }))
+  await page.route(`**/api/viajes/${id}/enlaces/${enlace.id}`, route => route.fulfill({ status: 204 }))
+  await page.goto('/tests/browser/harness.html?screen=viajes')
+  await page.getByRole('button', { name: /^Abrir itinerario:/ }).click()
+  await page.getByRole('button', { name: 'Compartir itinerario', exact: true }).click()
+  await page.getByRole('button', { name: 'Revocar enlace' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Revocar enlace' }).click()
+  await expect(page.getByRole('status')).toContainText('Enlace revocado')
 })

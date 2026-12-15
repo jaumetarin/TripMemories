@@ -19,6 +19,7 @@ export function ItinerarioCompartido({ token }: { token: string }) {
   const [consulta, setConsulta] = useState(0)
   const [dia, setDia] = useState(0)
   const [seleccion, setSeleccion] = useState<number | null>(null)
+  const mapa = useRef<HTMLElement>(null)
   const tarjetas = useRef(new Map<number, HTMLLIElement>())
   useEffect(() => {
     const metas = ['robots', 'referrer'].map(nombre => {
@@ -72,10 +73,10 @@ export function ItinerarioCompartido({ token }: { token: string }) {
               <h3>{b.lugar?.nombre ?? tipos[b.tipo]}</h3>
               {b.lugar?.direccion && <p>{b.lugar.direccion}</p>}
               {b.pendienteConfirmacion && <p>Confirma el horario y la disponibilidad antes de ir.</p>}
-              {b.lugar?.latitud != null && b.lugar.longitud != null && <button className="boton boton-secundario" onClick={() => setSeleccion(indice)}>Ver en el mapa</button>}
+              {b.lugar?.latitud != null && b.lugar.longitud != null && <button className="boton boton-secundario" onClick={() => { setSeleccion(indice); mapa.current?.focus(); mapa.current?.scrollIntoView({ block: 'nearest' }) }}>Ver en el mapa</button>}
             </li>)}</ol>
           </section>
-          <aside aria-label="Mapa del día"><h2>Lugares del día</h2><p>Solo visitas y restaurantes. No se muestran alojamiento ni trazados privados.</p>
+          <aside ref={mapa} tabIndex={-1} aria-label="Mapa del día"><h2>Lugares del día</h2><p>Solo visitas y restaurantes. No se muestran alojamiento ni trazados privados.</p>
             <MapaProtegido key={dia}><Suspense fallback={<p role="status">Cargando mapa…</p>}><MapaCompartido lugares={lugares} seleccion={seleccion} onSeleccion={indice => {
               setSeleccion(indice); tarjetas.current.get(indice)?.focus({ preventScroll: true }); tarjetas.current.get(indice)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
             }} /></Suspense></MapaProtegido>

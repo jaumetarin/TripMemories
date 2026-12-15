@@ -16,21 +16,25 @@ export function CompartirViaje({ viajeId, onVolver }: { viajeId: string; onVolve
   const [error, setError] = useState('')
   const [mensaje, setMensaje] = useState('')
   const [consulta, setConsulta] = useState(0)
-  const [ahora, setAhora] = useState(Date.now)
+  const titulo = useRef<HTMLHeadingElement>(null)
+  const [errorListado, setErrorListado] = useState('')
   const accion = useRef(false)
   const controlador = useRef<AbortController | null>(null)
   const confirmacion = useConfirmacion()
   useEffect(() => () => controlador.current?.abort(), [])
   useEffect(() => {
-    const temporizador = window.setInterval(() => setAhora(Date.now()), 1000)
-    return () => window.clearInterval(temporizador)
+    titulo.current?.focus()
   }, [])
   useEffect(() => {
     const abortar = new AbortController()
-    Promise.all([listarVersionesViaje(viajeId, abortar.signal), listarEnlaces(viajeId, abortar.signal)])
-      .then(([versiones, enlaces]) => {
+    Promise.allSettled([listarVersionesViaje(viajeId, abortar.signal), listarEnlaces(viajeId, abortar.signal)])
+      .then(([resultadoVersiones, resultadoEnlaces]) => {
         if (abortar.signal.aborted) return
-        setVersiones(versiones); setEnlaces(enlaces)
+        const versiones = resultadoVersiones.status === 'fulfilled' ? resultadoVersiones.value : []
+        setVersiones(versiones)
+        if (resultadoVersiones.status === 'rejected') setError('No se pudieron consultar las versiones.')
+        setEnlaces(resultadoEnlaces.status === 'fulfilled' ? resultadoEnlaces.value : [])
+        setErrorListado(resultadoEnlaces.status === 'rejected' ? 'No se pudieron consultar los enlaces.' : '')
         setSeleccion(anterior => versiones.some(v => v.id === anterior) ? anterior : (versiones.find(v => v.actual)?.id ?? versiones[0]?.id ?? ''))
       }).catch(e => { if (!abortar.signal.aborted) setError(e instanceof Error ? e.message : 'No se han podido consultar los enlaces.') })
       .finally(() => { if (!abortar.signal.aborted) setCargando(false) })
@@ -38,7 +42,7 @@ export function CompartirViaje({ viajeId, onVolver }: { viajeId: string; onVolve
   }, [viajeId, consulta])
 
   async function operar(enlace?: EnlaceCompartido) {
-    if (accion.current || cargando || !seleccion) return
+    if (accion.current || cargando || (!enlace && !seleccion)) return
     accion.current = true
     try {
       if (enlace && !await confirmacion.pedir({ titulo: '¿Revocar este enlace?', mensaje: 'Dejará de permitir nuevas consultas. Tu viaje y sus versiones se conservarán.', accion: 'Revocar enlace', destructiva: true })) return
@@ -69,7 +73,7 @@ export function CompartirViaje({ viajeId, onVolver }: { viajeId: string; onVolve
   return <section className="compartir-viaje" aria-labelledby="compartir-titulo">
     {confirmacion.dialogo}
     <button className="boton boton-secundario" disabled={ocupado} onClick={onVolver}>← Volver al viaje</button>
-    <h2 id="compartir-titulo">Compartir itinerario</h2>
+    <h2 ref={titulo} tabIndex={-1} id="compartir-titulo">Compartir itinerario</h2>
     <p>Comparte una versión de tu viaje durante 30 días. Quien tenga el enlace podrá consultar sus días, visitas y mapa, sin editarlo.</p>
     <div className="compartir-privacidad"><strong>Tu información privada se queda contigo.</strong>
       <p>No se comparten fotos, álbumes, datos de cuenta, alojamiento ni trayectos que permitan localizarlo. Los cambios posteriores del viaje no modificarán esta copia.</p></div>
@@ -83,10 +87,11 @@ export function CompartirViaje({ viajeId, onVolver }: { viajeId: string; onVolve
       <div className="compartir-acciones"><button className="boton boton-acento" disabled={ocupado || !seleccion} onClick={() => void operar()}>{ocupado ? 'Procesando…' : 'Crear o consultar enlace'}</button>
         <button className="boton boton-secundario" disabled={ocupado} onClick={() => { setMensaje(''); setError(''); setCargando(true); setConsulta(v => v + 1) }}>Actualizar enlaces</button></div>
       <h3>Enlaces de este viaje</h3>
-      {enlaces.length === 0 && <p>Todavía no has compartido ninguna versión.</p>}
+      {errorListado && <Aviso tipo="error">{errorListado}</Aviso>}
+      {!errorListado && enlaces.length === 0 && <p>Todavía no has compartido ninguna versión.</p>}
       <ul className="compartir-enlaces">{enlaces.map(e => {
-        const caducado = Date.parse(e.caducaEn) <= ahora
-        const activo = e.activo && !caducado
+        const activo = e.activo
+        const caducado = !activo && (!e.revocadoEn || Date.parse(e.revocadoEn) >= Date.parse(e.caducaEn))
         return <li key={e.id}>
           <strong>Versión {e.version}</strong> <span>{caducado ? 'Caducado' : e.revocadoEn ? 'Revocado' : 'Activo'}</span>
           <p>Creado: {fecha(e.creadoEn)} · Caduca: {fecha(e.caducaEn)}</p>

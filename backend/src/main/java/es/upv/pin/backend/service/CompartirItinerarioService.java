@@ -51,8 +51,7 @@ public class CompartirItinerarioService {
             // PostgreSQL conserva microsegundos: devolver la misma fecha al crear y al releer.
             var ahora = reloj.instant().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
             enlaces.retirarCaducado(versionId, ahora);
-            var existente = enlaces.listar(usuarioId, viajeId).stream()
-                    .filter(e -> e.versionId().equals(versionId) && e.revocado() == null && e.caduca().isAfter(ahora)).findFirst();
+            var existente = enlaces.vigente(versionId, ahora);
             // Repetir el clic no crea enlaces nuevos ni prolonga la vigencia.
             if (existente.isPresent()) return respuesta(existente.get(), ahora);
             byte[] secreto = new byte[32];

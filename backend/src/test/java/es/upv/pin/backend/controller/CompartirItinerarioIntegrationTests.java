@@ -149,6 +149,7 @@ class CompartirItinerarioIntegrationTests extends PostgresTest {
         var lugaresPrivados = List.of(
                 new LugarDto("hotel-privado", "Hotel secreto", "Dirección privada 123", 39.123456, -.123456, List.of(), List.of(), null),
                 new LugarDto("otro-id", "Otra entrada", "Otra dirección", 39.123456, -.123456, List.of(), List.of(), null),
+                new LugarDto("entrada-restaurante", "Otro nombre", "Dirección abreviada", 39.12349, -.12349, List.of(), List.of(), null),
                 new LugarDto("otra-entrada", "Restaurante del edificio", "  DIRECCIÓN PRIVADA 123  ", 39.123457, -.123457, List.of(), List.of(), null));
         for (var lugarPrivado : lugaresPrivados) {
             var bloque = new BloqueItinerarioDto(TipoBloqueItinerario.VISITA, inicio, inicio.plusHours(1), candidato(lugarPrivado),

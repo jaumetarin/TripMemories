@@ -27,6 +27,7 @@ export function DetalleViaje(p: Props) {
   const [historialAbierto, setHistorialAbierto] = useState(false)
   const [compartiendo, setCompartiendo] = useState(false)
   const [versionConsultada, setVersionConsultada] = useState<string | null>(null)
+  const botonCompartir = useRef<HTMLButtonElement>(null)
   const botonHistorial = useRef<HTMLButtonElement>(null)
   const pendiente = p.titulo.trim() !== p.viaje.resumen.titulo
   const programados = new Set(p.viaje.itinerario.dias.flatMap(d => d.bloques.flatMap(b => b.candidato ? [b.candidato.lugar.id] : [])))
@@ -49,7 +50,7 @@ export function DetalleViaje(p: Props) {
     if (activado) cerrarHistorial()
   }
 
-  if (compartiendo) return <CompartirViaje key={p.viaje.resumen.id} viajeId={p.viaje.resumen.id} onVolver={() => setCompartiendo(false)} />
+  if (compartiendo) return <CompartirViaje key={p.viaje.resumen.id} viajeId={p.viaje.resumen.id} onVolver={() => { setCompartiendo(false); requestAnimationFrame(() => botonCompartir.current?.focus()) }} />
 
   if (historialAbierto) {
     return versionConsultada
@@ -74,7 +75,7 @@ export function DetalleViaje(p: Props) {
   return <div className="resultado-itinerario detalle-viaje">
     <button className="detalle-volver" type="button" disabled={p.ocupado} onClick={p.onVolver}>← Volver a Mis viajes</button>
     <div className="detalle-barra" aria-label="Acciones del viaje">
-      <button className="boton boton-secundario" type="button" disabled={p.ocupado || pendiente} onClick={() => setCompartiendo(true)}>Compartir itinerario</button>
+      <button ref={botonCompartir} className="boton boton-secundario" type="button" disabled={p.ocupado || pendiente} onClick={() => setCompartiendo(true)}>Compartir itinerario</button>
       <button className="boton boton-secundario" type="button" disabled={p.ocupado} onClick={p.onAlbum}>Ver álbum y añadir fotos</button>
       <button className="boton boton-secundario" type="button" disabled={p.ocupado || pendiente} onClick={p.onConfiguracion}>Editar configuración</button>
       <button className="boton boton-acento" type="button" disabled={p.ocupado || pendiente} onClick={p.onActividades}>Editar actividades</button>
