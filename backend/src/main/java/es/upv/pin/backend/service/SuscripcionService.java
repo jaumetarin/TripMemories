@@ -19,6 +19,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class SuscripcionService {
     public record CheckoutDto(String checkoutUrl, String sessionId) {}
     public record PortalDto(String portalUrl) {}
+    public record ResultadoCheckoutDto(String sessionId, String estado, Plan planEfectivo, String mensaje) {}
     public record EstadoSuscripcionDto(boolean pagosHabilitados, Plan planEfectivo, EstadoSuscripcion estado,
             boolean enPeriodoGracia, boolean cancelaAlFinPeriodo, OffsetDateTime finPeriodoActual,
             OffsetDateTime graciaHasta, boolean tienePortal) {}
@@ -90,6 +91,22 @@ public class SuscripcionService {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Stripe no ha devuelto un enlace al portal válido.");
         }
         return new PortalDto(url);
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public ResultadoCheckoutDto resultadoCheckout(UUID usuario, String sesionId) {
+        var sesion = suscripciones.buscarCheckout(usuario, sesionId).orElseThrow(() ->
+                new ResponseStatusException(HttpStatus.NOT_FOUND, "No se ha encontrado la sesión de pago."));
+        Plan plan = planes.actual(usuario);
+        return switch (sesion.estado()) {
+            case "PENDIENTE" -> new ResultadoCheckoutDto(sesion.id(), "PENDIENTE", plan, "Estamos comprobando tu pago.");
+            case "COMPLETADA" -> plan == Plan.PREMIUM
+                    ? new ResultadoCheckoutDto(sesion.id(), "ACTIVO", plan, "Tu plan Premium está activo.")
+                    : new ResultadoCheckoutDto(sesion.id(), "FALLIDO", plan, "La suscripción de este pago ya no está activa.");
+            case "CANCELADA" -> new ResultadoCheckoutDto(sesion.id(), "CANCELADO", plan, "Has cancelado el proceso de pago.");
+            case "EXPIRADA" -> new ResultadoCheckoutDto(sesion.id(), "FALLIDO", plan, "La sesión de pago ha caducado.");
+            default -> new ResultadoCheckoutDto(sesion.id(), "FALLIDO", plan, "No se ha podido confirmar tu pago.");
+        };
     }
 
     public boolean gestionaPlan(UUID usuarioId) {

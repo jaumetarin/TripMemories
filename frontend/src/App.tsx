@@ -21,8 +21,9 @@ const Cuenta = lazy(() => import('./pages/Cuenta').then(modulo => ({ default: mo
 const MisViajes = lazy(() => import('./pages/MisViajes').then(modulo => ({ default: modulo.MisViajes })))
 const MisRecuerdos = lazy(() => import('./pages/MisRecuerdos').then(modulo => ({ default: modulo.MisRecuerdos })))
 const ItinerarioCompartido = lazy(() => import('./pages/ItinerarioCompartido').then(modulo => ({ default: modulo.ItinerarioCompartido })))
+const ResultadoPago = lazy(() => import('./pages/ResultadoPago').then(modulo => ({ default: modulo.ResultadoPago })))
 
-type Pantalla = 'inicio' | 'crear' | 'viajes' | 'recuerdos' | 'perfil' | 'cuenta' | 'planes'
+type Pantalla = 'inicio' | 'crear' | 'viajes' | 'recuerdos' | 'perfil' | 'cuenta' | 'planes' | 'resultado-pago'
 
 const AVISO_ACCESO = 'Inicia sesión o crea una cuenta para continuar con tu viaje.'
 
@@ -31,9 +32,21 @@ const fragmentoInicial = new URLSearchParams(window.location.hash.slice(1))
 const vieneDeVerificacion = fragmentoInicial.has('verificar-correo')
 const tokenInicial = fragmentoInicial.get('verificar-correo') ?? ''
 if (vieneDeVerificacion) window.history.replaceState(null, '', window.location.pathname + window.location.search)
+const retornoPago = new URL(window.location.href)
+const pago = retornoPago.searchParams.get('pago')
+const sesionPago = pago === 'resultado' ? retornoPago.searchParams.get('session_id') : null
+if (pago === 'resultado' || pago === 'cancelado' || pago === 'portal') {
+  retornoPago.searchParams.delete('pago')
+  retornoPago.searchParams.delete('session_id')
+  window.history.replaceState(null, '', retornoPago)
+}
 
 function AplicacionPrivada() {
-  const [pantalla, setPantalla] = useState<Pantalla>(vieneDeVerificacion ? 'cuenta' : 'inicio')
+  const [pantalla, setPantalla] = useState<Pantalla>(() => {
+    if (vieneDeVerificacion) return 'cuenta'
+    if (pago === 'resultado' || pago === 'cancelado') return 'resultado-pago'
+    return pago === 'portal' ? 'planes' : 'inicio'
+  })
   const [modoCuenta, setModoCuenta] = useState<ModoCuenta>(vieneDeVerificacion ? 'verificar' : 'login')
   const [tokenVerificacion, setTokenVerificacion] = useState(tokenInicial)
   const [usuario, setUsuario] = useState<UsuarioCuenta | null>(null)
@@ -42,10 +55,11 @@ function AplicacionPrivada() {
   const [edicionViaje, setEdicionViaje] = useState<{ usuarioId: string; viaje: ViajeGuardado } | null>(null)
   const [albumInicial, setAlbumInicial] = useState<{ usuarioId: string; viajeId: string } | null>(null)
   const [comprobandoSesion, setComprobandoSesion] = useState(true)
+  const iniciarSesionParaPago = pantalla === 'resultado-pago' && !usuario && !comprobandoSesion
   const confirmacion = useConfirmacion()
   const [mensajeSesion, setMensajeSesion] = useState('')
   const [cerrando, setCerrando] = useState(false)
-  const destinoPendiente = useRef<Pantalla>('perfil')
+  const destinoPendiente = useRef<Pantalla>(!vieneDeVerificacion && (pago === 'resultado' || pago === 'cancelado') ? 'resultado-pago' : 'perfil')
   const versionSesion = useRef(0)
   const cierreEnCurso = useRef(false)
   const usuarioActual = useRef<UsuarioCuenta | null>(null)
@@ -79,7 +93,7 @@ function AplicacionPrivada() {
     setEdicionViaje(null)
     setComprobandoSesion(false)
     if (!teniaUsuario) return
-    setPantalla('cuenta')
+    setPantalla(actual => actual === 'resultado-pago' ? actual : 'cuenta')
     setModoCuenta('login')
     setMensajeSesion('Tu sesión ha terminado. Inicia sesión para acceder a tus datos.')
   }, [])
@@ -179,7 +193,7 @@ function AplicacionPrivada() {
         onRecuerdos={() => { void navegar('recuerdos', () => setAlbumInicial(null)) }}
         onEntrar={() => { void navegar('cuenta', () => setModoCuenta('login')) }} onPerfil={() => navegar('perfil')} onSalir={() => void salir()} />
 
-      <main className={`contenido${pantalla === 'inicio' ? ' contenido-inicio' : pantalla === 'cuenta' && (modoCuenta === 'registro' || modoCuenta === 'login') ? ' contenido-acceso' : ''}`} id="contenido" ref={contenido} tabIndex={-1}>
+      <main className={`contenido${pantalla === 'inicio' ? ' contenido-inicio' : (pantalla === 'cuenta' || iniciarSesionParaPago) && (modoCuenta === 'registro' || modoCuenta === 'login') ? ' contenido-acceso' : ''}`} id="contenido" ref={contenido} tabIndex={-1}>
         <PantallaProtegida key={pantalla} onInicio={() => { void navegar('inicio') }}>
         <Suspense fallback={<p role="status">Cargando pantalla…</p>}>
         {suscripcion?.enPeriodoGracia === true && <Aviso tipo="informacion">
@@ -187,13 +201,18 @@ function AplicacionPrivada() {
           {suscripcion.tienePortal === true && <BotonPortalSuscripcion />}
         </Aviso>}
         {mensajeSesion && mensajeSesion !== AVISO_ACCESO && <Aviso tipo={mensajeSesion === 'Has cerrado sesión.' ? 'confirmacion' : mensajeSesion.startsWith('Tu sesión') ? 'informacion' : 'error'} onCerrar={() => setMensajeSesion('')}>{mensajeSesion}</Aviso>}
-        {pantalla === 'cuenta' && (comprobandoSesion ? <p role="status">Comprobando tu sesión…</p>
+        {(pantalla === 'cuenta' || iniciarSesionParaPago) && (comprobandoSesion ? <p role="status">Comprobando tu sesión…</p>
           : <Cuenta key={modoCuenta + tokenVerificacion} modo={modoCuenta} token={tokenVerificacion} onCambiar={modo => {
             setModoCuenta(modo)
             if (modo !== 'login') setMensajeSesion(actual => actual === AVISO_ACCESO ? '' : actual)
           }} onEntrar={actual => {
-            versionSesion.current++; usuarioActual.current = actual; setUsuario(actual); setMensajeSesion(''); setPantalla(destinoPendiente.current)
+            versionSesion.current++; usuarioActual.current = actual; setUsuario(actual); setMensajeSesion('')
+            setPantalla(pantalla === 'resultado-pago' ? pantalla : destinoPendiente.current)
+            destinoPendiente.current = 'perfil'
           }} />)}
+        {pantalla === 'resultado-pago' && (comprobandoSesion ? <p role="status">Comprobando tu sesión…</p>
+          : usuario && <ResultadoPago key={usuario.id} sessionId={sesionPago} cancelado={pago === 'cancelado'}
+            onPlanes={() => { void comprobarSesion(); void navegar('planes') }} />)}
         {pantalla === 'perfil' && usuario && <MiPerfil usuario={usuario} tienePortal={suscripcion?.tienePortal === true} onCrear={crearItinerario}
           onViajes={() => { void navegar('viajes') }}
           onRecuerdos={() => { void navegar('recuerdos', () => setAlbumInicial(null)) }}

@@ -1,0 +1,10 @@
+.resultado-pago {
+  max-width: 640px;
+  margin: clamp(24px, 6vw, 72px) auto;
+  padding: clamp(20px, 5vw, 48px);
+  border: var(--rute-border);
+  border-radius: 24px;
+  background: var(--rute-paper);
+}
+.resultado-pago h1 { margin-bottom: 20px; font-size: clamp(1.75rem, 5vw, 2.5rem); }
+.resultado-pago-acciones { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 20px; }

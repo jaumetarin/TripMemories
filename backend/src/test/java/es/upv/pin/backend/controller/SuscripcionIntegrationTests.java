@@ -107,6 +107,26 @@ class SuscripcionIntegrationTests extends PostgresTest {
     }
 
     @Test
+    void resultadoSoloEsVisibleParaSuTitularYLeeElPlanConfirmado() throws Exception {
+        var usuario = nuevoUsuario();
+        prepararCheckout(usuario, "cs_resultado", "cus_resultado");
+        String ruta = "/api/suscripciones/checkout/cs_resultado";
+        mvc.perform(get(ruta)).andExpect(status().isUnauthorized());
+        mvc.perform(get(ruta).with(user(nuevoUsuario()))).andExpect(status().isNotFound());
+        mvc.perform(get(ruta).with(user(usuario)))
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.estado").value("PENDIENTE")).andExpect(jsonPath("$.planEfectivo").value("FREE"));
+        assertEquals("FREE", plan(usuario));
+
+        var vigente = remota(usuario, "sub_resultado", "cus_resultado", "active");
+        when(stripe.consultarSuscripcion("sub_resultado")).thenReturn(vigente);
+        enviarEvento(evento("evt_resultado", "checkout.session.completed",
+                checkoutStripe(usuario, "cs_resultado", "cus_resultado", "sub_resultado"), 2000)).andExpect(status().isOk());
+        mvc.perform(get(ruta).with(user(usuario)))
+                .andExpect(jsonPath("$.estado").value("ACTIVO")).andExpect(jsonPath("$.planEfectivo").value("PREMIUM"));
+    }
+
+    @Test
     void soloWebhookFirmadoOtorgaPremiumYDuplicadosNoReprocesan() throws Exception {
         var usuario = nuevoUsuario();
         prepararCheckout(usuario, "cs_firmado", "cus_firmado");

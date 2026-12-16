@@ -65,6 +65,14 @@ public class SuscripcionRepository {
                 """).param("usuario", usuario).query((rs, fila) -> new Checkout(rs.getString(1), rs.getString(2))).optional();
     }
 
+    public Optional<Checkout> buscarCheckout(UUID usuario, String sesion) {
+        return jdbc.sql("""
+                SELECT stripe_session_id, estado FROM sesion_checkout_stripe
+                WHERE usuario_id = :usuario AND stripe_session_id = :sesion
+                """).param("usuario", usuario).param("sesion", sesion)
+                .query((rs, fila) -> new Checkout(rs.getString(1), rs.getString(2))).optional();
+    }
+
     public void guardarCheckout(UUID usuario, String sesion) {
         jdbc.sql("INSERT INTO sesion_checkout_stripe (usuario_id,stripe_session_id,estado) VALUES (:usuario,:sesion,'PENDIENTE')")
                 .param("usuario", usuario).param("sesion", sesion).update();
