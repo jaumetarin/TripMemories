@@ -213,7 +213,7 @@ function AplicacionPrivada() {
         {pantalla === 'resultado-pago' && (comprobandoSesion ? <p role="status">Comprobando tu sesión…</p>
           : usuario && <ResultadoPago key={usuario.id} sessionId={sesionPago} cancelado={pago === 'cancelado'}
             onPlanes={() => { void comprobarSesion(); void navegar('planes') }} />)}
-        {pantalla === 'perfil' && usuario && <MiPerfil usuario={usuario} tienePortal={suscripcion?.tienePortal === true} onCrear={crearItinerario}
+        {pantalla === 'perfil' && usuario && <MiPerfil usuario={usuario} tienePortal={suscripcion?.tienePortal === true && suscripcion.enPeriodoGracia !== true} onCrear={crearItinerario}
           onViajes={() => { void navegar('viajes') }}
           onRecuerdos={() => { void navegar('recuerdos', () => setAlbumInicial(null)) }}
           onPlanes={() => { void navegar('planes') }} />}

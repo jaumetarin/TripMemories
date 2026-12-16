@@ -16,6 +16,8 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.Test;
@@ -28,9 +30,12 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static es.upv.pin.backend.service.MetricaUsoService.Tipo.*;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.never;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -62,11 +67,10 @@ class SuscripcionIntegrationTests extends PostgresTest {
 
         mvc.perform(post("/api/suscripciones/checkout").with(csrf())).andExpect(status().isUnauthorized());
         mvc.perform(post("/api/suscripciones/checkout").with(user(usuario))).andExpect(status().isForbidden());
-        for (int intento = 0; intento < 2; intento++) {
-            mvc.perform(post("/api/suscripciones/checkout").with(user(usuario)).with(csrf()))
-                    .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
-                    .andExpect(jsonPath("$.checkoutUrl").value(sesion.getUrl()))
-                    .andExpect(jsonPath("$.sessionId").value("cs_checkout"));
+        try (var peticiones = Executors.newFixedThreadPool(2)) {
+            var simultaneas = peticiones.invokeAll(List.of(() -> pedirCheckout(usuario), () -> pedirCheckout(usuario)),
+                    10, TimeUnit.SECONDS);
+            for (var respuesta : simultaneas) respuesta.get();
         }
         verify(stripe).crearCliente(id, usuario.getUsername());
         verify(stripe).crearCheckout(id, "cus_checkout", "inicial");
@@ -75,11 +79,18 @@ class SuscripcionIntegrationTests extends PostgresTest {
                 .param("id", id).query(String.class).single());
         mvc.perform(get("/api/planes/actual").with(user(usuario)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(5))
-                .andExpect(jsonPath("$.plan").value("FREE")).andExpect(jsonPath("$.demoHabilitada").isBoolean());
+                .andExpect(jsonPath("$.plan").value("FREE")).andExpect(jsonPath("$.demoHabilitada").value(false));
         mvc.perform(get("/api/planes/oferta")).andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].length()").value(4)).andExpect(jsonPath("$[1].length()").value(4));
         mvc.perform(post("/api/planes/demo/cambiar").with(user(usuario)).with(csrf())
                 .contentType("application/json").content("{\"plan\":\"PREMIUM\"}")).andExpect(status().isForbidden());
+    }
+
+    private ResultActions pedirCheckout(UsuarioAutenticado usuario) throws Exception {
+        return mvc.perform(post("/api/suscripciones/checkout").with(user(usuario)).with(csrf()))
+                    .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+                    .andExpect(jsonPath("$.checkoutUrl").value("https://checkout.stripe.com/c/pay/cs_checkout"))
+                    .andExpect(jsonPath("$.sessionId").value("cs_checkout"));
     }
 
     @Test
@@ -155,6 +166,24 @@ class SuscripcionIntegrationTests extends PostgresTest {
         assertEquals(1, eventos("evt_firmado"));
         assertEquals("PREMIUM", plan(usuario));
         assertEquals("COMPLETADA", estadoCheckout("cs_firmado"));
+    }
+
+    @Test
+    void unaConfiguracionParcialNoPermiteSincronizarSuscripciones() {
+        var incompleta = new StripePasarelaClient("rk_test_", "whsec_prueba_integracion", "", "http://localhost:5173");
+        assertFalse(incompleta.habilitada());
+        assertThrows(IllegalStateException.class, () -> incompleta.consultarSuscripcion("sub_no_consultar"));
+    }
+
+    @Test
+    void checkoutCompletadoConPagoPendienteNoOtorgaPremium() throws Exception {
+        var usuario = nuevoUsuario();
+        prepararCheckout(usuario, "cs_impagado", "cus_impagado");
+        String datos = checkoutStripe(usuario, "cs_impagado", "cus_impagado", "sub_impagada").replace("\"paid\"", "\"unpaid\"");
+        enviarEvento(evento("evt_checkout_impagado", "checkout.session.completed", datos, 1000)).andExpect(status().isOk());
+        assertEquals("FREE", plan(usuario));
+        assertEquals("PENDIENTE", estadoCheckout("cs_impagado"));
+        verify(stripe, never()).consultarSuscripcion("sub_impagada");
     }
 
     @Test
@@ -244,7 +273,7 @@ class SuscripcionIntegrationTests extends PostgresTest {
 
     private static String checkoutStripe(UsuarioAutenticado usuario, String sesion, String cliente, String suscripcion) {
         return """
-                {"id":"%s","object":"checkout.session","mode":"subscription","customer":"%s","subscription":"%s",
+                {"id":"%s","object":"checkout.session","mode":"subscription","payment_status":"paid","customer":"%s","subscription":"%s",
                  "client_reference_id":"%s","metadata":{"descripcion":"Contratación"}}
                 """.formatted(sesion, cliente, suscripcion, usuario.getId());
     }

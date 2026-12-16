@@ -12,6 +12,7 @@ export function BotonPortalSuscripcion() {
       await abrirStripe('portal')
     } catch (fallo) {
       setError(fallo instanceof Error ? fallo.message : 'No se ha podido abrir el portal.')
+    } finally {
       setAbriendo(false)
     }
   }

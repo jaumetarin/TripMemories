@@ -10,8 +10,7 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class SuscripcionRepository {
     public record Suscripcion(String clienteId, String suscripcionId, EstadoSuscripcion estado,
-            boolean cancelaAlFinPeriodo, OffsetDateTime finPeriodoActual, OffsetDateTime graciaHasta,
-            OffsetDateTime ultimoEvento) {}
+            boolean cancelaAlFinPeriodo, OffsetDateTime finPeriodoActual, OffsetDateTime graciaHasta) {}
 
     public record Checkout(String id, String estado) {}
 
@@ -25,8 +24,7 @@ public class SuscripcionRepository {
         return jdbc.sql("SELECT * FROM suscripcion_usuario WHERE usuario_id = :usuario").param("usuario", usuario)
                 .query((rs, fila) -> new Suscripcion(rs.getString("stripe_customer_id"), rs.getString("stripe_subscription_id"),
                         EstadoSuscripcion.valueOf(rs.getString("estado")), rs.getBoolean("cancela_al_fin_periodo"),
-                        rs.getObject("fin_periodo_actual", OffsetDateTime.class), rs.getObject("gracia_hasta", OffsetDateTime.class),
-                        rs.getObject("ultimo_evento_stripe_en", OffsetDateTime.class))).optional();
+                        rs.getObject("fin_periodo_actual", OffsetDateTime.class), rs.getObject("gracia_hasta", OffsetDateTime.class))).optional();
     }
 
     public void guardarCliente(UUID usuario, String cliente) {
@@ -74,13 +72,16 @@ public class SuscripcionRepository {
     }
 
     public void guardarCheckout(UUID usuario, String sesion) {
-        jdbc.sql("INSERT INTO sesion_checkout_stripe (usuario_id,stripe_session_id,estado) VALUES (:usuario,:sesion,'PENDIENTE')")
+        jdbc.sql("""
+                INSERT INTO sesion_checkout_stripe (usuario_id,stripe_session_id,estado,creado_en,actualizado_en)
+                VALUES (:usuario,:sesion,'PENDIENTE',statement_timestamp(),statement_timestamp())
+                """)
                 .param("usuario", usuario).param("sesion", sesion).update();
     }
 
     public void cambiarCheckout(UUID usuario, String sesion, String estado) {
         jdbc.sql("""
-                UPDATE sesion_checkout_stripe SET estado = :estado, actualizado_en = now()
+                UPDATE sesion_checkout_stripe SET estado = :estado, actualizado_en = statement_timestamp()
                 WHERE usuario_id = :usuario AND stripe_session_id = :sesion AND estado = 'PENDIENTE'
                 """).param("usuario", usuario).param("sesion", sesion).param("estado", estado).update();
     }

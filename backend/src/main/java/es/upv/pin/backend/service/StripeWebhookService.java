@@ -82,6 +82,8 @@ public class StripeWebhookService {
             suscripciones.cambiarCheckout(usuario, sesion.getId(), "EXPIRADA");
             return;
         }
+        String estadoPago = sesion.getPaymentStatus();
+        if (!"paid".equals(estadoPago) && !"no_payment_required".equals(estadoPago)) return;
         var previo = suscripciones.ultimoCheckout(usuario).orElse(null);
         if (previo == null || !previo.id().equals(sesion.getId()) || !"PENDIENTE".equals(previo.estado())) return;
 

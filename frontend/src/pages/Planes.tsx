@@ -75,6 +75,7 @@ export function Planes({ usuarioId, suscripcion, onEntrar }: { usuarioId?: strin
       await abrirStripe('checkout')
     } catch (fallo) {
       setError(fallo instanceof Error ? fallo.message : 'No se ha podido iniciar la contratación.')
+    } finally {
       setCambiando(false)
     }
   }
@@ -90,7 +91,7 @@ export function Planes({ usuarioId, suscripcion, onEntrar }: { usuarioId?: strin
     {suscripcion?.cancelaAlFinPeriodo === true && suscripcion.finPeriodoActual && <Aviso tipo="informacion">
       Tu plan Premium termina el {new Date(suscripcion.finPeriodoActual).toLocaleDateString('es-ES')}.
     </Aviso>}
-    {suscripcion?.tienePortal === true && <BotonPortalSuscripcion />}
+    {suscripcion?.tienePortal === true && suscripcion.enPeriodoGracia !== true && <BotonPortalSuscripcion />}
     <div className="planes-tarjetas">{oferta.map(p => <article className={`plan-tarjeta${p.plan === 'PREMIUM' ? ' plan-destacado' : ''}`} key={p.plan} aria-labelledby={`plan-${p.plan}`}>
       <div className="plan-etiquetas"><span className="plan-etiqueta">{p.plan === 'FREE' ? 'Para empezar a explorar' : 'Para seguir descubriendo'}</span>
         {actual?.plan === p.plan && <span className="plan-actual">Tu plan actual</span>}</div>
@@ -107,7 +108,7 @@ export function Planes({ usuarioId, suscripcion, onEntrar }: { usuarioId?: strin
           : pagosHabilitados && actual?.plan === 'FREE' && p.plan === 'PREMIUM' ? <button className="boton boton-acento" type="button" disabled={cambiando || cargando} onClick={() => void contratar()}>Contratar Premium <Icon name="flecha" /></button>
           : demo ? <button className={`boton ${p.plan === 'PREMIUM' ? 'boton-acento' : 'boton-secundario'}`} type="button" disabled={cambiando || cargando} onClick={() => void cambiar(p.plan)}>{cambiando ? 'Actualizando…' : `Probar ${p.plan === 'FREE' ? 'Free' : 'Premium'} en demo`}<Icon name="flecha" /></button>
           : !usuarioId ? <button className="boton boton-secundario" type="button" onClick={onEntrar}>Iniciar sesión <Icon name="flecha" /></button>
-          : <p className="plan-no-disponible">{actual ? 'Contratación próximamente' : 'Consulta tu plan para ver las opciones disponibles.'}</p>}
+          : (!pagosHabilitados || !actual) && <p className="plan-no-disponible">{actual ? 'Contratación próximamente' : 'Consulta tu plan para ver las opciones disponibles.'}</p>}
       </div>
     </article>)}</div>
     {oferta.length > 0 && <footer className="planes-notas">

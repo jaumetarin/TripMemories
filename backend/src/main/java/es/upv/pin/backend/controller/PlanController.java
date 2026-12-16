@@ -27,18 +27,20 @@ public class PlanController {
     }
     public record Actual(Plan plan, int generacionesMes, int generacionesHora, long cuotaBytes, boolean demoHabilitada) {}
     public record Cambio(Plan plan) {}
-    private Actual dto(Plan p) { return new Actual(p, p.generacionesMes(), p.generacionesHora(), p.cuotaBytes(), servicio.demoHabilitada()); }
+    private Actual dto(Plan p, boolean demo) { return new Actual(p, p.generacionesMes(), p.generacionesHora(), p.cuotaBytes(), demo); }
     @GetMapping("/oferta")
     public List<Oferta> oferta() { return Arrays.stream(Plan.values()).map(Oferta::de).toList(); }
     @GetMapping("/actual")
     public ResponseEntity<Actual> actual(@AuthenticationPrincipal UsuarioAutenticado usuario) {
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(dto(servicio.actual(usuario.getId())));
+        Plan plan = servicio.actual(usuario.getId());
+        boolean demo = servicio.demoHabilitada() && !suscripciones.gestionaPlan(usuario.getId());
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(dto(plan, demo));
     }
     @PostMapping("/demo/cambiar")
     public ResponseEntity<Actual> cambiar(@AuthenticationPrincipal UsuarioAutenticado usuario, @RequestBody Cambio cambio) {
         if (suscripciones.gestionaPlan(usuario.getId())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "El plan se gestiona mediante Stripe.");
         }
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(dto(servicio.cambiarDemo(usuario.getId(), cambio.plan())));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(dto(servicio.cambiarDemo(usuario.getId(), cambio.plan()), true));
     }
 }
