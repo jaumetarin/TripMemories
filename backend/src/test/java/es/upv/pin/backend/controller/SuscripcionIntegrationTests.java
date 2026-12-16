@@ -1,11 +1,21 @@
 package es.upv.pin.backend.controller;
 
+import com.stripe.model.Subscription;
+import com.stripe.model.SubscriptionItem;
+import com.stripe.model.SubscriptionItemCollection;
 import com.stripe.model.checkout.Session;
 import es.upv.pin.backend.PostgresTest;
 import es.upv.pin.backend.client.StripePasarelaClient;
 import es.upv.pin.backend.model.Usuario;
 import es.upv.pin.backend.model.UsuarioAutenticado;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -13,6 +23,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.verify;
@@ -25,7 +36,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest
+@SpringBootTest(properties = "stripe.webhook-secret=whsec_prueba_integracion")
 @AutoConfigureMockMvc
 class SuscripcionIntegrationTests extends PostgresTest {
     @Autowired MockMvc mvc;
@@ -76,6 +87,112 @@ class SuscripcionIntegrationTests extends PostgresTest {
                 .param("id", usuario.getId()).update();
         mvc.perform(post("/api/suscripciones/checkout").with(user(usuario)).with(csrf()))
                 .andExpect(status().isConflict());
+    }
+
+    @Test
+    void soloWebhookFirmadoOtorgaPremiumYDuplicadosNoReprocesan() throws Exception {
+        var usuario = nuevoUsuario();
+        prepararCheckout(usuario, "cs_firmado", "cus_firmado");
+        var suscripcion = remota(usuario, "sub_firmada", "cus_firmado", "active");
+        when(stripe.consultarSuscripcion("sub_firmada")).thenReturn(suscripcion);
+        String datos = checkoutStripe(usuario, "cs_firmado", "cus_firmado", "sub_firmada");
+        String payload = evento("evt_firmado", "checkout.session.completed", datos, 1000);
+        mvc.perform(post("/api/webhooks/stripe").contentType("application/json").content(payload))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post("/api/webhooks/stripe").contentType("application/json").content(payload)
+                .header("Stripe-Signature", "t")).andExpect(status().isBadRequest());
+        mvc.perform(post("/api/webhooks/stripe").contentType("application/json").content(payload + " ")
+                .header("Stripe-Signature", firma(payload))).andExpect(status().isBadRequest());
+        assertEquals(0, eventos("evt_firmado"));
+        assertEquals("FREE", plan(usuario));
+
+        enviarEvento(payload).andExpect(status().isOk());
+        enviarEvento(payload).andExpect(status().isOk());
+        verify(stripe).consultarSuscripcion("sub_firmada");
+        assertEquals(1, eventos("evt_firmado"));
+        assertEquals("PREMIUM", plan(usuario));
+        assertEquals("COMPLETADA", estadoCheckout("cs_firmado"));
+    }
+
+    @Test
+    void falloDuranteWebhookDeshaceRegistroYStripePuedeReintentar() throws Exception {
+        var usuario = nuevoUsuario();
+        prepararCheckout(usuario, "cs_retry", "cus_retry");
+        String payload = evento("evt_retry", "checkout.session.completed",
+                checkoutStripe(usuario, "cs_retry", "cus_retry", "sub_retry"), 1000);
+        var vigente = remota(usuario, "sub_retry", "cus_retry", "trialing");
+        when(stripe.consultarSuscripcion("sub_retry")).thenThrow(new IllegalStateException("fallo simulado")).thenReturn(vigente);
+        enviarEvento(payload).andExpect(status().isInternalServerError());
+        assertEquals(0, eventos("evt_retry"));
+        assertEquals("PENDIENTE", estadoCheckout("cs_retry"));
+        assertEquals("FREE", plan(usuario));
+        enviarEvento(payload).andExpect(status().isOk());
+        assertEquals(1, eventos("evt_retry"));
+        assertEquals("PREMIUM", plan(usuario));
+    }
+
+    private ResultActions enviarEvento(String payload) throws Exception {
+        return mvc.perform(post("/api/webhooks/stripe").contentType("application/json").content(payload)
+                .header("Stripe-Signature", firma(payload)));
+    }
+
+    private static String firma(String payload) throws Exception {
+        long ahora = Instant.now().getEpochSecond();
+        var mac = Mac.getInstance("HmacSHA256");
+        mac.init(new SecretKeySpec("whsec_prueba_integracion".getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+        return "t=" + ahora + ",v1=" + HexFormat.of().formatHex(mac.doFinal((ahora + "." + payload).getBytes(StandardCharsets.UTF_8)));
+    }
+
+    private static String evento(String id, String tipo, String objeto, long creado) {
+        // La versión distinta comprueba el fallback del SDK con los datos firmados.
+        return """
+                {"id":"%s","object":"event","type":"%s","livemode":false,"created":%d,
+                 "api_version":"2025-03-31.basil","data":{"object":%s}}
+                """.formatted(id, tipo, creado, objeto);
+    }
+
+    private static String checkoutStripe(UsuarioAutenticado usuario, String sesion, String cliente, String suscripcion) {
+        return """
+                {"id":"%s","object":"checkout.session","mode":"subscription","customer":"%s","subscription":"%s",
+                 "client_reference_id":"%s","metadata":{"descripcion":"Contratación"}}
+                """.formatted(sesion, cliente, suscripcion, usuario.getId());
+    }
+
+    private Subscription remota(UsuarioAutenticado usuario, String id, String cliente, String estado) {
+        var suscripcion = new Subscription();
+        suscripcion.setId(id);
+        suscripcion.setCustomer(cliente);
+        suscripcion.setStatus(estado);
+        suscripcion.setMetadata(Map.of("usuario_id", usuario.getId().toString()));
+        var item = new SubscriptionItem();
+        item.setCurrentPeriodStart(1700000000L);
+        item.setCurrentPeriodEnd(1702592000L);
+        var items = new SubscriptionItemCollection();
+        items.setData(List.of(item));
+        suscripcion.setItems(items);
+        when(stripe.esPrecioPremium(item)).thenReturn(true);
+        return suscripcion;
+    }
+
+    private void prepararCheckout(UsuarioAutenticado usuario, String sesion, String cliente) {
+        jdbc.sql("INSERT INTO suscripcion_usuario (usuario_id, stripe_customer_id, estado) VALUES (:id, :cliente, 'INACTIVA')")
+                .param("id", usuario.getId()).param("cliente", cliente).update();
+        jdbc.sql("INSERT INTO sesion_checkout_stripe (stripe_session_id, usuario_id, estado) VALUES (:sesion, :id, 'PENDIENTE')")
+                .param("id", usuario.getId()).param("sesion", sesion).update();
+    }
+
+    private String estadoCheckout(String sesion) {
+        return jdbc.sql("SELECT estado FROM sesion_checkout_stripe WHERE stripe_session_id = :sesion")
+                .param("sesion", sesion).query(String.class).single();
+    }
+
+    private String plan(UsuarioAutenticado usuario) {
+        return jdbc.sql("SELECT plan FROM usuario WHERE id = :id").param("id", usuario.getId()).query(String.class).single();
+    }
+
+    private long eventos(String evento) {
+        return jdbc.sql("SELECT count(*) FROM evento_webhook_stripe WHERE event_id = :evento")
+                .param("evento", evento).query(Long.class).single();
     }
 
     private UsuarioAutenticado nuevoUsuario() {

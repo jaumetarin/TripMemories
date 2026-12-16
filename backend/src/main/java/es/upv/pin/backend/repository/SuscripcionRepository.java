@@ -36,6 +36,28 @@ public class SuscripcionRepository {
                 """).param("usuario", usuario).param("cliente", cliente).update();
     }
 
+    public Optional<UUID> usuarioDelCliente(String cliente) {
+        return jdbc.sql("SELECT usuario_id FROM suscripcion_usuario WHERE stripe_customer_id = :cliente")
+                .param("cliente", cliente).query(UUID.class).optional();
+    }
+
+    public void guardarEstado(UUID usuario, String suscripcion, EstadoSuscripcion estado, boolean cancela,
+            OffsetDateTime inicio, OffsetDateTime fin, OffsetDateTime evento) {
+        jdbc.sql("""
+                UPDATE suscripcion_usuario SET stripe_subscription_id = :suscripcion, estado = :estado,
+                    cancela_al_fin_periodo = :cancela, inicio_periodo_actual = :inicio, fin_periodo_actual = :fin,
+                    gracia_hasta = NULL, ultimo_evento_stripe_en = greatest(ultimo_evento_stripe_en, :evento),
+                    actualizado_en = now()
+                WHERE usuario_id = :usuario
+                """).param("usuario", usuario).param("suscripcion", suscripcion).param("estado", estado.name())
+                .param("cancela", cancela).param("inicio", inicio).param("fin", fin).param("evento", evento).update();
+    }
+
+    public boolean registrarEvento(String id, String tipo) {
+        return jdbc.sql("INSERT INTO evento_webhook_stripe (event_id,tipo) VALUES (:id,:tipo) ON CONFLICT DO NOTHING")
+                .param("id", id).param("tipo", tipo).update() == 1;
+    }
+
     public Optional<Checkout> ultimoCheckout(UUID usuario) {
         return jdbc.sql("""
                 SELECT stripe_session_id, estado FROM sesion_checkout_stripe WHERE usuario_id = :usuario

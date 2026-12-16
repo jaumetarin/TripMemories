@@ -2,6 +2,9 @@ package es.upv.pin.backend.client;
 
 import com.stripe.StripeClient;
 import com.stripe.exception.StripeException;
+import com.stripe.model.Invoice;
+import com.stripe.model.Subscription;
+import com.stripe.model.SubscriptionItem;
 import com.stripe.model.checkout.Session;
 import com.stripe.net.RequestOptions;
 import com.stripe.param.CustomerCreateParams;
@@ -56,6 +59,18 @@ public class StripePasarelaClient {
 
     public Session consultarCheckout(String sesionId) throws StripeException {
         return cliente.v1().checkout().sessions().retrieve(sesionId);
+    }
+
+    public Subscription consultarSuscripcion(String id) throws StripeException {
+        return cliente.v1().subscriptions().retrieve(id);
+    }
+
+    public Invoice consultarFactura(String id) throws StripeException {
+        return cliente.v1().invoices().retrieve(id);
+    }
+
+    public boolean esPrecioPremium(SubscriptionItem item) {
+        return item.getPrice() != null && precioPremium.equals(item.getPrice().getId());
     }
 
     private static RequestOptions opciones(String idempotencia) {
