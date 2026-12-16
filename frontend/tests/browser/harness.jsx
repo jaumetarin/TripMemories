@@ -22,7 +22,7 @@ export function Harness() {
  if(screen==='planes') return <Planes usuarioId="prueba" onEntrar={()=>{}}/>
  if(screen==='verificar') return <VerificacionCorreo modo="verificar" token="token-prueba" onCambiar={setScreen}/>
  if(screen==='app') return <App/>
- if(screen==='recuerdos') return <MisRecuerdos onVerViajes={()=>setScreen('viajes')}/>
+ if(screen==='recuerdos') return <MisRecuerdos usuarioId={new URLSearchParams(location.search).get('usuario') || 'cuenta-prueba'} onVerViajes={()=>setScreen('viajes')}/>
  if(screen==='crear' || screen==='crear-nuevo') return <CrearItinerario viajeInicial={screen==='crear' ? trip : undefined} onVolver={()=>{}} onVerViajes={()=>setScreen('viajes')}/>
  if(screen==='registro') return <Registro onCambiar={setScreen}/>
  if(screen==='login') return <InicioSesion onCambiar={setScreen} onEntrar={()=>setScreen('ruta')}/>

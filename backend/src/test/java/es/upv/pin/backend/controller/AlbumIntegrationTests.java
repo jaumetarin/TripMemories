@@ -77,6 +77,175 @@ class AlbumIntegrationTests extends PostgresTest {
                 List.of(),false,0,0,List.of(),false);
         return viajes.guardarNuevo(usuario,new GuardarViajeDto("Vacaciones en Valencia"),config,plan);
     }
+    @Test void reintentoExternoEsIdempotenteYViajeSigueAccesibleSinAlbum() throws Exception {
+        UUID clave = UUID.randomUUID();
+        var entrada = new ViajeExternoDto("Externo","Tokio",LocalDate.of(2025,1,1),LocalDate.of(2025,2,1));
+        var primero = mvc.perform(post("/api/albumes/externos").header("Idempotency-Key",clave).with(user(propietario)).with(csrf())
+                .contentType("application/json").content(json.writeValueAsString(entrada))).andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsByteArray();
+        var creado = json.readValue(primero,AlbumDto.class);
+        mvc.perform(post("/api/albumes/externos").header("Idempotency-Key",clave).with(user(propietario)).with(csrf())
+                .contentType("application/json").content(json.writeValueAsString(entrada))).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(creado.id().toString()));
+        mvc.perform(post("/api/albumes/externos").header("Idempotency-Key",clave).with(user(propietario)).with(csrf())
+                .contentType("application/json").content(json.writeValueAsString(new ViajeExternoDto("Distinto","Tokio",null,null))))
+                .andExpect(status().isConflict());
+        mvc.perform(delete("/api/albumes/"+creado.id()).with(user(propietario)).with(csrf())).andExpect(status().isNoContent());
+        String listado = mvc.perform(get("/api/viajes").with(user(propietario))).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertTrue(listado.contains(creado.viajeId().toString()));
+        assertTrue(listado.contains("\"externo\":true"));
+    }
+
+    @Test void reutilizaNombreAntiguoLargoSinTruncarlo() throws Exception {
+        var primera = subir();
+        String nombre = "Museo " + "antiguo ".repeat(35);
+        UUID actividad = jdbc.sql("""
+                INSERT INTO actividad(itinerario_id,dia,orden,tipo,lugar_id,lugar_nombre)
+                SELECT id,current_date,1,'VISITA','legacy:largo',:nombre FROM itinerario WHERE viaje_id=:viaje
+                RETURNING id
+                """).param("nombre",nombre).param("viaje",viaje).query(UUID.class).single();
+        jdbc.sql("UPDATE archivo_multimedia SET actividad_id=:actividad WHERE id=:id")
+                .param("actividad",actividad).param("id",primera.id()).update();
+        var segunda = subir();
+        mvc.perform(put("/api/fotos/"+segunda.id()+"/lugar").header("X-Revision-Lugar",0).with(user(propietario)).with(csrf())
+                .contentType("application/json").content(json.writeValueAsString(new LugarFotoDto(null,null,"legacy:largo"))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.lugar.nombre").value(nombre.strip()));
+        assertEquals(nombre.strip(),albumes.fotoPropia(propietario.getId(),segunda.id()).orElseThrow().datos().lugar().nombre());
+        mvc.perform(put("/api/fotos/"+segunda.id()+"/lugar").header("X-Revision-Lugar",1).with(user(propietario)).with(csrf())
+                .contentType("application/json").content(json.writeValueAsString(new LugarFotoDto(nombre,"Calle 1"))))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test void legadoSePuedeReutilizarYQuitarYRevisionEvitaSobrescritura() throws Exception {
+        var foto = subir();
+        var actividad = jdbc.sql("""
+                INSERT INTO actividad(itinerario_id,dia,orden,tipo,lugar_id,lugar_nombre)
+                SELECT id,current_date,1,'VISITA','legacy:museo','Museo antiguo' FROM itinerario WHERE viaje_id=:viaje
+                RETURNING id
+                """).param("viaje",viaje).query(UUID.class).single();
+        jdbc.sql("UPDATE archivo_multimedia SET actividad_id=:actividad WHERE id=:foto")
+                .param("actividad",actividad).param("foto",foto.id()).update();
+        mvc.perform(get("/api/fotos/"+foto.id()).with(user(propietario))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.lugar.nombre").value("Museo antiguo"));
+        var segunda = subir();
+        mvc.perform(put("/api/fotos/"+segunda.id()+"/lugar").header("X-Revision-Lugar",0).with(user(propietario)).with(csrf())
+                .contentType("application/json").content(json.writeValueAsString(new LugarFotoDto("Museo antiguo",null,"legacy:museo"))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.lugar.id").value("legacy:museo"));
+        mvc.perform(delete("/api/fotos/"+foto.id()+"/lugar").header("X-Revision-Lugar",0).with(user(propietario)).with(csrf()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.lugar").isEmpty());
+        mvc.perform(put("/api/fotos/"+foto.id()+"/lugar").header("X-Revision-Lugar",0).with(user(propietario)).with(csrf())
+                .contentType("application/json").content(json.writeValueAsString(new LugarFotoDto("Parque","Calle 1"))))
+                .andExpect(status().isConflict());
+        assertNull(albumes.fotoPropia(propietario.getId(),foto.id()).orElseThrow().datos().lugar());
+    }
+
+    @Test void paginacionNormalizacionYValidacionEspecifica() throws Exception {
+        var foto = subir();
+        String clave = jdbc.sql("SELECT clave_lugar_foto('MÚSEO  Central','C/ Mayor 1')").query(String.class).single();
+        assertEquals(clave,jdbc.sql("SELECT clave_lugar_foto('museo central','calle mayor 1')").query(String.class).single());
+        jdbc.sql("UPDATE archivo_multimedia SET lugar_id_libre=:clave,lugar_nombre_libre='Museo Central',lugar_direccion='Calle Mayor 1' WHERE id=:id")
+                .param("clave",clave).param("id",foto.id()).update();
+        jdbc.sql("""
+                INSERT INTO archivo_multimedia(id,album_id,tipo,ruta_privada,ruta_miniatura,nombre_original,mime_type,
+                    bytes_original,bytes_miniatura,ancho,alto,estado,lugar_id_libre,lugar_nombre_libre,lugar_direccion)
+                SELECT gen_random_uuid(),album_id,tipo,ruta_privada,ruta_miniatura,nombre_original,mime_type,
+                    bytes_original,bytes_miniatura,ancho,alto,estado,lugar_id_libre,lugar_nombre_libre,lugar_direccion
+                FROM archivo_multimedia CROSS JOIN generate_series(1,44) WHERE id=:id
+                """).param("id",foto.id()).update();
+        var pagina = albumes.recuerdosPorLugar(propietario.getId(),"Museo",null);
+        assertEquals(40,pagina.size());
+        assertEquals(5,albumes.recuerdosPorLugar(propietario.getId(),"Museo",pagina.getLast().foto().id()).size());
+        jdbc.sql("DELETE FROM archivo_multimedia WHERE id=:id").param("id",pagina.getFirst().foto().id()).update();
+        assertEquals(5,albumes.recuerdosPorLugar(propietario.getId(),"Museo",pagina.getLast().foto().id()).size());
+        assertNotEquals(jdbc.sql("SELECT clave_lugar_foto('A|B','C')").query(String.class).single(),
+                jdbc.sql("SELECT clave_lugar_foto('A','B|C')").query(String.class).single());
+        jdbc.sql("UPDATE archivo_multimedia SET lugar_id_libre=id::text WHERE album_id=:album").param("album",album).update();
+        var catalogo = albumes.lugaresPropios(propietario.getId(),"Museo",null);
+        assertEquals(30,catalogo.size());
+        assertEquals(14,albumes.lugaresPropios(propietario.getId(),"Museo",catalogo.getLast().id()).size());
+        assertTrue(albumes.lugarPropio(propietario.getId(),catalogo.getLast().id()).isPresent());
+        assertTrue(albumes.lugarPropio(ajeno.getId(),catalogo.getLast().id()).isEmpty());
+
+        assertTrue(albumes.recuerdosPorLugar(ajeno.getId(),"",null).isEmpty());
+        String error = mvc.perform(post("/api/albumes/externos").with(user(propietario)).with(csrf())
+                .contentType("application/json").content(json.writeValueAsString(new ViajeExternoDto(" ","Roma",null,null))))
+                .andExpect(status().isBadRequest()).andReturn().getResponse().getContentAsString();
+        assertTrue(error.contains("titulo"));
+    }
+
+    @Test void consultaPorLugarAgrupaViajesYRespetaPropiedadYCambios() throws Exception {
+        var primera = subir();
+        var otroViaje = viaje(propietario.getId());
+        var otroAlbum = albumes.listar(propietario.getId()).stream().filter(a -> a.viajeId().equals(otroViaje)).findFirst().orElseThrow();
+        var segunda = json.readValue(subir(otroAlbum.id(),imagen).andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsByteArray(),FotoDto.class);
+        var lugar = new LugarFotoDto("Museo compartido", "Calle 1, Valencia");
+        for (var foto : List.of(primera,segunda)) {
+            mvc.perform(put("/api/fotos/"+foto.id()+"/lugar").header("X-Revision-Lugar",0).with(user(propietario)).with(csrf())
+                    .contentType("application/json").content(json.writeValueAsString(lugar))).andExpect(status().isOk());
+        }
+        var fotos = albumes.recuerdosPorLugar(propietario.getId());
+        assertEquals(2,fotos.size());
+        assertEquals(1,fotos.stream().map(RecuerdoLugarDto::lugarId).distinct().count());
+        assertEquals(2,fotos.stream().map(RecuerdoLugarDto::albumId).distinct().count());
+        mvc.perform(get("/api/recuerdos/lugares").with(user(ajeno))).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(get("/api/recuerdos/lugares")).andExpect(status().isUnauthorized());
+        mvc.perform(put("/api/fotos/"+primera.id()+"/lugar").header("X-Revision-Lugar",1).with(user(propietario)).with(csrf())
+                .contentType("application/json").content(json.writeValueAsString(new LugarFotoDto("Parque","Calle 2, Valencia"))))
+                .andExpect(status().isOk());
+        assertEquals(2,albumes.recuerdosPorLugar(propietario.getId()).stream().map(RecuerdoLugarDto::lugarId).distinct().count());
+        mvc.perform(delete("/api/fotos/"+primera.id()+"/lugar").header("X-Revision-Lugar",2).with(user(propietario)).with(csrf())).andExpect(status().isOk());
+        assertEquals(1,albumes.recuerdosPorLugar(propietario.getId()).size());
+        assertEquals(1,albumes.fotos(propietario.getId(),album).size());
+    }
+
+    @Test void registraViajeExternoLargoConAlbumYFotosSinItinerario() throws Exception {
+        var entrada = new ViajeExternoDto("Viaje por mi cuenta","Japón",LocalDate.of(2025,1,1),LocalDate.of(2025,2,1));
+        mvc.perform(post("/api/albumes/externos").with(user(propietario)).contentType("application/json")
+                .content(json.writeValueAsString(entrada))).andExpect(status().isForbidden());
+        String respuesta = mvc.perform(post("/api/albumes/externos").with(user(propietario)).with(csrf())
+                .contentType("application/json").content(json.writeValueAsString(entrada)))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        var creado = json.readValue(respuesta,AlbumDto.class);
+        assertTrue(albumes.propio(ajeno.getId(),creado.id()).isEmpty());
+        assertEquals(0,jdbc.sql("SELECT count(*) FROM itinerario WHERE viaje_id=:id").param("id",creado.viajeId()).query(Integer.class).single());
+        assertEquals("externo",jdbc.sql("SELECT tipo FROM viaje WHERE id=:id").param("id",creado.viajeId()).query(String.class).single());
+        subir(creado.id(),imagen).andExpect(status().isCreated());
+        assertEquals(1,albumes.fotos(propietario.getId(),creado.id()).size());
+        mvc.perform(post("/api/albumes/externos").with(user(propietario)).with(csrf()).contentType("application/json")
+                .content(json.writeValueAsString(new ViajeExternoDto("Otro","Roma",null,null))))
+                .andExpect(status().isCreated());
+        mvc.perform(post("/api/albumes/externos").with(user(propietario)).with(csrf()).contentType("application/json")
+                .content(json.writeValueAsString(new ViajeExternoDto("Otro","Roma",LocalDate.of(2025,2,1),LocalDate.of(2025,1,1)))))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test void cambiaYRetiraLugarSinDuplicarNiMoverLaFoto() throws Exception {
+        var foto = subir();
+        String ruta = "/api/fotos/" + foto.id() + "/lugar";
+        mvc.perform(put(ruta).header("X-Revision-Lugar",0).with(user(ajeno)).with(csrf()).contentType("application/json")
+                .content(json.writeValueAsString(new LugarFotoDto("Museo", "Calle Mayor 1, Valencia"))))
+                .andExpect(status().isNotFound());
+        mvc.perform(put(ruta).with(user(propietario)).contentType("application/json")
+                .content(json.writeValueAsString(new LugarFotoDto("Museo", "Calle Mayor 1, Valencia"))))
+                .andExpect(status().isForbidden());
+        for (String nombre : List.of("Museo externo", "Parque nuevo")) {
+            mvc.perform(put(ruta).header("X-Revision-Lugar",albumes.fotoPropia(propietario.getId(),foto.id()).orElseThrow().datos().revisionLugar()).with(user(propietario)).with(csrf()).contentType("application/json")
+                    .content(json.writeValueAsString(new LugarFotoDto(nombre, "Calle Mayor 1, Valencia"))))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.lugar.nombre").value(nombre))
+                    .andExpect(jsonPath("$.id").value(foto.id().toString()));
+        }
+        assertEquals(1, albumes.fotos(propietario.getId(),album).size());
+        mvc.perform(delete(ruta).header("X-Revision-Lugar",2).with(user(propietario)).with(csrf()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.lugar").isEmpty());
+        mvc.perform(get("/api/fotos/"+foto.id()+"/contenido").with(user(propietario)))
+                .andExpect(status().isOk()).andExpect(content().bytes(imagen));
+        mvc.perform(put(ruta).header("X-Revision-Lugar",albumes.fotoPropia(propietario.getId(),foto.id()).orElseThrow().datos().revisionLugar()).with(user(propietario)).with(csrf()).contentType("application/json")
+                .content("{\"nombre\":\" \",\"direccion\":\" \"}"))
+                .andExpect(status().isBadRequest());
+    }
+
     private ResultActions subir(UUID destino, byte[] bytes) throws Exception {
         return mvc.perform(multipart("/api/albumes/"+destino+"/fotos")
                 .file(new MockMultipartFile("foto","foto.png","image/png",bytes)).with(user(propietario)).with(csrf()));

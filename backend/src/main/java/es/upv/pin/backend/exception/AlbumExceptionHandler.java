@@ -19,6 +19,21 @@ public class AlbumExceptionHandler {
                 ? "No se puede completar la operación del álbum." : error.getReason());
     }
 
+    @ExceptionHandler(org.springframework.web.bind.MethodArgumentNotValidException.class)
+    ResponseEntity<Map<String,String>> camposInvalidos(org.springframework.web.bind.MethodArgumentNotValidException error) {
+        String campos = error.getBindingResult().getFieldErrors().stream().map(e -> e.getField()+": "+e.getDefaultMessage())
+                .distinct().collect(java.util.stream.Collectors.joining(". "));
+        return respuesta(400,"Revisa los campos indicados. " + campos);
+    }
+    @ExceptionHandler(org.springframework.http.converter.HttpMessageNotReadableException.class)
+    ResponseEntity<Map<String,String>> formatoInvalido() {
+        return respuesta(400,"Revisa los datos enviados y el formato de las fechas.");
+    }
+    @ExceptionHandler(org.springframework.web.bind.MissingRequestHeaderException.class)
+    ResponseEntity<Map<String,String>> faltaRevision() {
+        return respuesta(400,"Actualiza el álbum antes de modificar el lugar.");
+    }
+
     @ExceptionHandler(IllegalArgumentException.class)
     ResponseEntity<Map<String,String>> datosInvalidos(IllegalArgumentException error) {
         return respuesta(400, error.getMessage() == null ? "Revisa los datos de la foto." : error.getMessage());

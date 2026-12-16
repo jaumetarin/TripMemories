@@ -28,7 +28,7 @@ public class ViajeRepository {
 
     public List<ResumenViajeDto> listarPropios(UUID usuarioId) {
         return jdbc.sql("""
-                SELECT id, titulo, destino,
+                SELECT id, titulo, destino, tipo,
                        fecha_inicio, fecha_fin,
                        actualizado_en, revision, eliminando_recuerdos
                 FROM viaje
@@ -45,7 +45,7 @@ public class ViajeRepository {
             UUID viajeId
     ) {
         return jdbc.sql("""
-                SELECT id, titulo, destino,
+                SELECT id, titulo, destino, tipo,
                        fecha_inicio, fecha_fin,
                        actualizado_en, revision, eliminando_recuerdos
                 FROM viaje
@@ -91,7 +91,7 @@ public class ViajeRepository {
             UUID viajeId
     ) {
         return jdbc.sql("""
-                SELECT v.id, v.titulo, v.destino,
+                SELECT v.id, v.titulo, v.destino, v.tipo,
                        v.fecha_inicio, v.fecha_fin,
                        v.actualizado_en, v.revision, v.eliminando_recuerdos,
                        i.id AS itinerario_id,
@@ -124,7 +124,7 @@ public class ViajeRepository {
             UUID versionId
     ) {
         return jdbc.sql("""
-                SELECT v.id, v.titulo, v.destino,
+                SELECT v.id, v.titulo, v.destino, v.tipo,
                        v.fecha_inicio, v.fecha_fin,
                        v.actualizado_en, v.revision, v.eliminando_recuerdos,
                        i.id AS itinerario_id,
@@ -487,7 +487,7 @@ public class ViajeRepository {
                         "actualizado_en",
                         OffsetDateTime.class
                 ).toInstant(),
-                rs.getLong("revision"), rs.getBoolean("eliminando_recuerdos")
+                rs.getLong("revision"), rs.getBoolean("eliminando_recuerdos"), "externo".equals(rs.getString("tipo"))
         );
     }
 

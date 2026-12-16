@@ -26,6 +26,30 @@ public class AlbumService {
     public AlbumService(AlbumRepository albumes, AlmacenamientoFotos archivos, ValidadorFotos validador, TransactionTemplate transacciones, PlanService planes) {
         this.albumes=albumes; this.archivos=archivos; this.validador=validador; this.transacciones=transacciones; this.planes=planes;
     }
+    public AlbumDto crearExterno(UUID usuario, ViajeExternoDto entrada, UUID solicitud) {
+        if ((entrada.fechaInicio() == null) != (entrada.fechaFin() == null)
+                || entrada.fechaInicio() != null && entrada.fechaFin().isBefore(entrada.fechaInicio()))
+            throw new IllegalArgumentException("Indica ambas fechas en orden o deja ambas vacías.");
+        return transacciones.execute(tx -> {
+            albumes.bloquearCuenta(usuario);
+            var anterior = albumes.creacionAnterior(usuario,solicitud,entrada);
+            if (anterior.isPresent()) return albumes.albumDelViaje(usuario,anterior.get()).orElseThrow(() ->
+                    new ResponseStatusException(HttpStatus.CONFLICT,"El viaje ya fue creado y su álbum se ha eliminado. Consúltalo en Mis viajes."));
+            UUID viaje = albumes.crearViajeExterno(usuario,entrada);
+            albumes.registrarCreacion(usuario,solicitud,viaje,entrada);
+            return albumes.albumDelViaje(usuario,viaje).orElseThrow();
+        });
+    }
+
+    public List<RecuerdoLugarDto> recuerdosPorLugar(UUID usuario, String texto, UUID despues) {
+        if (texto.length()>200) throw new IllegalArgumentException("La búsqueda o página no es válida.");
+        return albumes.recuerdosPorLugar(usuario,texto.strip(),despues);
+    }
+    public List<LugarFotoDto> lugaresPropios(UUID usuario, String texto, String despues) {
+        if (texto.length()>200 || despues != null && despues.length()>2048) throw new IllegalArgumentException("La búsqueda de lugares no es válida.");
+        return albumes.lugaresPropios(usuario,texto.strip(),despues);
+    }
+
     public List<AlbumDto> listar(UUID usuario) { return albumes.listar(usuario); }
     private AlbumDto album(UUID usuario, UUID id) {
         return albumes.propio(usuario,id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,"No se ha encontrado el álbum."));
@@ -39,6 +63,8 @@ public class AlbumService {
     private FotoPrivada foto(UUID usuario, UUID id) {
         return albumes.fotoPropia(usuario,id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,"No se ha encontrado la foto."));
     }
+    public FotoDto consultarFoto(UUID usuario, UUID id) { return foto(usuario,id).datos(); }
+
     public FotoDto subir(UUID usuario, UUID albumId, MultipartFile archivo) {
         comprobarSubida(usuario,albumId);
         if (!subidas.tryAcquire()) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,"Hay otras subidas en curso. Espera unos instantes y reintenta.");
@@ -102,6 +128,23 @@ public class AlbumService {
             return new ArchivoFoto(recurso,miniatura?"miniatura.jpg":foto.datos().nombre(),miniatura?"image/jpeg":foto.datos().mime(),bytes);
         } catch (Exception e) { throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"No se puede leer esta foto en este momento. Reintenta más tarde."); }
     }
+    public FotoDto cambiarLugar(UUID usuario, UUID id, LugarFotoDto lugar, long revision) {
+        return transacciones.execute(tx -> {
+            albumes.bloquearCuenta(usuario);
+            var actual = foto(usuario,id).datos();
+            if (actual.revisionLugar()!=revision)
+                throw new ResponseStatusException(HttpStatus.CONFLICT,"El lugar ha cambiado en otra sesión. Cierra y actualiza el álbum antes de continuar.");
+            LugarFotoDto elegido = lugar;
+            if (lugar != null && lugar.id() != null) {
+                elegido = albumes.lugarPropio(usuario,lugar.id())
+                        .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT,"Este lugar ya no está disponible. Actualiza el álbum."));
+            }
+            if (!albumes.cambiarLugar(usuario,id,elegido))
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND,"La foto no está disponible para cambiar su lugar.");
+            return foto(usuario,id).datos();
+        });
+    }
+
     public void eliminar(UUID usuario, UUID id) {
         var pendiente=transacciones.execute(tx -> {
             albumes.bloquearCuenta(usuario);

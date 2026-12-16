@@ -80,3 +80,13 @@
 @media (max-width:760px) { .recuerdos-albumes { grid-template-columns:repeat(2,minmax(0,1fr)); } .recuerdos-encabezado { align-items:flex-start; flex-wrap:wrap; gap:18px; } }
 @media (max-width:480px) { .recuerdos-albumes { grid-template-columns:1fr; } .recuerdos-herramientas { align-items:flex-start; } .recuerdo-privado { font-size:.75rem; } .album-portada { aspect-ratio:4/3; } .album-tarjeta { padding:12px; } }
 @media (prefers-reduced-motion:reduce) { .album-tarjeta { transition:none; } .album-tarjeta:hover { transform:none; } }
+
+.foto-lugar { margin: 1rem 0; padding: 1rem; border: 1px solid currentColor; border-radius: 1rem; }
+.foto-lugar label { display: grid; gap: .4rem; margin-bottom: .8rem; }
+.foto-lugar input { width: 100%; padding: .6rem; }
+.foto-lugar .boton { margin-right: .5rem; }
+
+.recuerdos-busqueda { display: grid; gap: .5rem; margin: 1.5rem 0; }
+.recuerdos-busqueda input { padding: .8rem; border: 1px solid currentColor; border-radius: .7rem; width: 100%; }
+
+.foto-lugar select { width: 100%; padding: .6rem; }

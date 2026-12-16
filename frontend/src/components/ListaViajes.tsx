@@ -45,10 +45,10 @@ export function ListaViajes(p: Props) {
             <div className="coleccion-contenido"><p className="coleccion-destino">{v.destino}</p><h2>{v.titulo}</h2><p className="coleccion-fechas">{fecha(v.fechaInicio)} — {fecha(v.fechaFin)}</p>
               {v.eliminandoRecuerdos && <p className="coleccion-pendiente">Eliminación pendiente. Reintenta para completarla.</p>}
               <div className="coleccion-botones">
-                <button className="boton boton-secundario" type="button" disabled={!!p.abriendo || v.eliminandoRecuerdos} onClick={() => p.onAbrir(v.id)} aria-label={`Abrir itinerario: ${v.titulo}`}>{p.abriendo === v.id ? 'Abriendo…' : 'Itinerario'}</button>
+                {!v.externo && <button className="boton boton-secundario" type="button" disabled={!!p.abriendo || v.eliminandoRecuerdos} onClick={() => p.onAbrir(v.id)} aria-label={`Abrir itinerario: ${v.titulo}`}>{p.abriendo === v.id ? 'Abriendo…' : 'Itinerario'}</button>}
                 <button className="boton boton-secundario" type="button" disabled={!!p.abriendo || v.eliminandoRecuerdos} onClick={() => p.onAlbum(v.id)} aria-label={`Añadir fotos a ${v.titulo}`}>Añadir fotos</button>
               </div>
-              <div className="coleccion-pie"><small>Guardado en tu cuenta</small><button type="button" disabled={!!p.abriendo} onClick={() => p.onEliminar(v)} aria-label={`${v.eliminandoRecuerdos ? 'Completar eliminación de' : 'Eliminar viaje:'} ${v.titulo}`}>{v.eliminandoRecuerdos ? 'Completar eliminación' : 'Eliminar'}</button></div>
+              <div className="coleccion-pie"><small>{v.externo ? 'Viaje externo' : 'Guardado en tu cuenta'}</small><button type="button" disabled={!!p.abriendo} onClick={() => p.onEliminar(v)} aria-label={`${v.eliminandoRecuerdos ? 'Completar eliminación de' : 'Eliminar viaje:'} ${v.titulo}`}>{v.eliminandoRecuerdos ? 'Completar eliminación' : 'Eliminar'}</button></div>
             </div>
           </li>
         })}</ul>}
