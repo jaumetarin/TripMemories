@@ -58,10 +58,14 @@ public class SuscripcionService {
             if ("open".equals(sesion.getStatus()) && sesion.getUrl() != null) {
                 return new CheckoutDto(sesion.getUrl(), previo.id());
             }
-            if (!"expired".equals(sesion.getStatus())) {
+            if ("expired".equals(sesion.getStatus())) {
+                suscripciones.cambiarCheckout(usuarioId, previo.id(), "EXPIRADA");
+            } else if ("complete".equals(sesion.getStatus()) && "unpaid".equals(sesion.getPaymentStatus())
+                    && sesion.getSubscription() != null && suscripcionFallida(sesion.getSubscription())) {
+                suscripciones.cambiarCheckout(usuarioId, previo.id(), "FALLIDA");
+            } else {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Estamos comprobando tu contratación anterior.");
             }
-            suscripciones.cambiarCheckout(usuarioId, previo.id(), "EXPIRADA");
         }
 
         String cliente = suscripcion == null ? null : suscripcion.clienteId();
@@ -118,6 +122,11 @@ public class SuscripcionService {
 
     public boolean gestionaPlan(UUID usuarioId) {
         return stripe.habilitada() || suscripciones.buscar(usuarioId).map(Suscripcion::clienteId).isPresent();
+    }
+
+    private boolean suscripcionFallida(String suscripcionId) throws StripeException {
+        String estado = stripe.consultarSuscripcion(suscripcionId).getStatus();
+        return "incomplete_expired".equals(estado) || "canceled".equals(estado);
     }
 
     private void exigirStripe() {

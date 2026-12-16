@@ -41,7 +41,8 @@ public class StripeWebhookService {
     public void procesar(Event evento) throws StripeException {
         if (!suscripciones.registrarEvento(evento.getId(), evento.getType())) return;
         switch (evento.getType()) {
-            case "checkout.session.completed", "checkout.session.expired" ->
+            case "checkout.session.completed", "checkout.session.expired",
+                    "checkout.session.async_payment_succeeded", "checkout.session.async_payment_failed" ->
                     checkout((Session) datos(evento), evento);
             case "customer.subscription.created", "customer.subscription.updated", "customer.subscription.deleted" -> {
                 var suscripcion = (Subscription) datos(evento);
@@ -50,7 +51,7 @@ public class StripeWebhookService {
             case "invoice.paid", "invoice.payment_failed" -> {
                 var factura = (Invoice) datos(evento);
                 String suscripcion = suscripcionDeFactura(factura);
-                if (suscripcion == null && factura.getParent() == null && factura.getCustomer() != null
+                if (suscripcion == null && factura.getParent() == null && factura.getId() != null && factura.getCustomer() != null
                         && suscripciones.usuarioDelCliente(factura.getCustomer()).isPresent()
                         && evento.getDataObjectDeserializer().getObject().isEmpty()) {
                     // El formato anterior a Basil no trae parent en el snapshot firmado.
@@ -78,14 +79,18 @@ public class StripeWebhookService {
         if (sesion.getId() == null || !"subscription".equals(sesion.getMode())) return;
         UUID usuario = bloquearCliente(sesion.getCustomer());
         if (usuario == null || !usuario.toString().equals(sesion.getClientReferenceId())) return;
+        var previo = suscripciones.ultimoCheckout(usuario).orElse(null);
+        if (previo == null || !previo.id().equals(sesion.getId()) || !"PENDIENTE".equals(previo.estado())) return;
         if ("checkout.session.expired".equals(evento.getType())) {
             suscripciones.cambiarCheckout(usuario, sesion.getId(), "EXPIRADA");
             return;
         }
+        if ("checkout.session.async_payment_failed".equals(evento.getType())) {
+            suscripciones.cambiarCheckout(usuario, sesion.getId(), "FALLIDA");
+            return;
+        }
         String estadoPago = sesion.getPaymentStatus();
         if (!"paid".equals(estadoPago) && !"no_payment_required".equals(estadoPago)) return;
-        var previo = suscripciones.ultimoCheckout(usuario).orElse(null);
-        if (previo == null || !previo.id().equals(sesion.getId()) || !"PENDIENTE".equals(previo.estado())) return;
 
         var actual = suscripciones.buscar(usuario).orElseThrow();
         if (sesion.getSubscription() == null || (actual.estado().concedePremium()

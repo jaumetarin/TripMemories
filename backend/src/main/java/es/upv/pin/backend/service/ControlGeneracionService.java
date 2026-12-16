@@ -53,6 +53,7 @@ public class ControlGeneracionService {
         // La validación es local. Un formulario inválido no consume una generación.
         ConfiguracionItinerarioDto configuracion = normalizar(configuraciones.validar(entrada));
         EstadoSesion estado = estadoDe(sesion);
+        es.upv.pin.backend.model.Plan planReservado;
         synchronized (estado) {
             Instant ahora = reloj.instant();
             actualizar(estado, ahora);
@@ -68,9 +69,12 @@ public class ControlGeneracionService {
             if (estado.enCurso) throw new ControlGeneracionException(HttpStatus.CONFLICT,
                     "Ya estamos preparando un itinerario en esta sesión. Espera a que termine y vuelve a intentarlo.", 2);
             try {
-                cuota.reservar(usuario);
+                var reserva = cuota.reservar(usuario);
+                planReservado = reserva == null ? null : reserva.plan();
             } catch (ControlGeneracionException limite) {
-                if (limite.getEstado() == HttpStatus.TOO_MANY_REQUESTS) metricas.registrar(CUOTA_GENERACION_AGOTADA, usuario, null);
+                if (limite.getEstado() == HttpStatus.TOO_MANY_REQUESTS) {
+                    metricas.registrar(CUOTA_GENERACION_AGOTADA, usuario, limite.getPlan());
+                }
                 throw limite;
             }
             estado.enCurso = true;
@@ -88,7 +92,7 @@ public class ControlGeneracionService {
                         configuracion,
                         resultado
                 );
-                metricas.registrar(ITINERARIO_GENERADO, usuario, null);
+                metricas.registrar(ITINERARIO_GENERADO, usuario, planReservado);
                 return new Resultado(
                         resultado,
                         false,

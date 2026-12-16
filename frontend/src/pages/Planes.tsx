@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Aviso } from '../components/Aviso'
 import { Icon } from '../assets/Icon'
 import { peticionApi } from '../sesion'
-import { abrirStripe } from '../suscripciones'
+import { abrirStripe, formatearFechaSuscripcion } from '../suscripciones'
 import { BotonPortalSuscripcion } from '../components/BotonPortalSuscripcion'
 import type { EstadoSuscripcion } from '../suscripciones'
 import './Planes.css'
@@ -27,7 +27,7 @@ async function leer(ruta: string, plan?: NombrePlan): Promise<unknown> {
   return datos
 }
 
-export function Planes({ usuarioId, suscripcion, onEntrar }: { usuarioId?: string; suscripcion: EstadoSuscripcion | null; onEntrar: () => void }) {
+export function Planes({ usuarioId, suscripcion = null, onEntrar }: { usuarioId?: string; suscripcion?: EstadoSuscripcion | null; onEntrar: () => void }) {
   const [oferta, setOferta] = useState<Plan[]>([])
   const [actual, setActual] = useState<PlanActual | null>(null)
   const [error, setError] = useState('')
@@ -37,7 +37,13 @@ export function Planes({ usuarioId, suscripcion, onEntrar }: { usuarioId?: strin
   const [cargando, setCargando] = useState(true)
   const pagosHabilitados = suscripcion?.pagosHabilitados === true
   const demo = !pagosHabilitados && actual?.demoHabilitada
+  const fechaFin = formatearFechaSuscripcion(suscripcion?.finPeriodoActual ?? null)
   const errores = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const alVolver = () => setCambiando(false)
+    window.addEventListener('pageshow', alVolver)
+    return () => window.removeEventListener('pageshow', alVolver)
+  }, [])
   useEffect(() => { if (error && !cambiando && !cargando) errores.current?.focus() }, [error, cambiando, cargando])
   const version = useRef(0)
   useEffect(() => {
@@ -75,7 +81,6 @@ export function Planes({ usuarioId, suscripcion, onEntrar }: { usuarioId?: strin
       await abrirStripe('checkout')
     } catch (fallo) {
       setError(fallo instanceof Error ? fallo.message : 'No se ha podido iniciar la contratación.')
-    } finally {
       setCambiando(false)
     }
   }
@@ -88,8 +93,8 @@ export function Planes({ usuarioId, suscripcion, onEntrar }: { usuarioId?: strin
     {error && <Aviso tipo="error" ref={errores}>{error}<button className="boton" type="button" disabled={cambiando || cargando} onClick={() => { version.current++; setCargando(true); setError(''); setMensaje(''); setIntento(i => i + 1) }}>Reintentar consulta</button></Aviso>}
     {mensaje && <Aviso tipo="confirmacion" onCerrar={() => setMensaje('')}>{mensaje}</Aviso>}
     {cargando && <p className="planes-carga" role="status">Consultando los planes…</p>}
-    {suscripcion?.cancelaAlFinPeriodo === true && suscripcion.finPeriodoActual && <Aviso tipo="informacion">
-      Tu plan Premium termina el {new Date(suscripcion.finPeriodoActual).toLocaleDateString('es-ES')}.
+    {suscripcion?.cancelaAlFinPeriodo === true && <Aviso tipo="informacion">
+      {fechaFin ? `Tu plan Premium termina el ${fechaFin}.` : 'Tu plan Premium se cancelará al final del período actual.'}
     </Aviso>}
     {suscripcion?.tienePortal === true && suscripcion.enPeriodoGracia !== true && <BotonPortalSuscripcion />}
     <div className="planes-tarjetas">{oferta.map(p => <article className={`plan-tarjeta${p.plan === 'PREMIUM' ? ' plan-destacado' : ''}`} key={p.plan} aria-labelledby={`plan-${p.plan}`}>
@@ -105,7 +110,7 @@ export function Planes({ usuarioId, suscripcion, onEntrar }: { usuarioId?: strin
       </ul>
       <div className="plan-accion">
         {actual?.plan === p.plan ? <p className="plan-en-uso"><Icon name="usuario" /> Este es tu plan</p>
-          : pagosHabilitados && actual?.plan === 'FREE' && p.plan === 'PREMIUM' ? <button className="boton boton-acento" type="button" disabled={cambiando || cargando} onClick={() => void contratar()}>Contratar Premium <Icon name="flecha" /></button>
+          : pagosHabilitados && actual?.plan === 'FREE' && p.plan === 'PREMIUM' ? <button className="boton boton-acento" type="button" disabled={cambiando || cargando} onClick={() => void contratar()}>{cambiando ? 'Abriendo Stripe…' : 'Contratar Premium'} <Icon name="flecha" /></button>
           : demo ? <button className={`boton ${p.plan === 'PREMIUM' ? 'boton-acento' : 'boton-secundario'}`} type="button" disabled={cambiando || cargando} onClick={() => void cambiar(p.plan)}>{cambiando ? 'Actualizando…' : `Probar ${p.plan === 'FREE' ? 'Free' : 'Premium'} en demo`}<Icon name="flecha" /></button>
           : !usuarioId ? <button className="boton boton-secundario" type="button" onClick={onEntrar}>Iniciar sesión <Icon name="flecha" /></button>
           : (!pagosHabilitados || !actual) && <p className="plan-no-disponible">{actual ? 'Contratación próximamente' : 'Consulta tu plan para ver las opciones disponibles.'}</p>}

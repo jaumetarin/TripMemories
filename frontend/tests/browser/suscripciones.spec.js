@@ -159,3 +159,51 @@ test('al agotarse el sondeo se puede comprobar el pago de nuevo', async ({ page 
   await page.getByRole('button', { name: 'Comprobar de nuevo' }).click()
   await expect(page.getByRole('heading', { name: 'Premium activo' })).toBeVisible()
 })
+
+test('al confirmarse ACTIVO actualiza suscripción en Mi perfil y muestra cancelación programada sin fugar sesión al salir', async ({ page }) => {
+  let activo = false
+  let conectado = true
+  const usuarioB = { id: '55555555-5555-4555-8555-555555555555', nombre: 'Otra cuenta', correo: 'otra@example.test' }
+  let actual = usuario
+  let consultasCheckout = 0
+  await page.route('**/api/auth/sesion', ruta => ruta.fulfill(conectado ? { json: actual } : { status: 401 }))
+  await page.route('**/api/auth/logout', ruta => {
+    conectado = false
+    return ruta.fulfill({ json: { codigo: 'SESION_CERRADA', mensaje: 'Has cerrado sesión.' } })
+  })
+  await page.route('**/api/auth/login', ruta => {
+    conectado = true
+    actual = usuarioB
+    return ruta.fulfill({ json: usuarioB })
+  })
+  await page.route('**/api/suscripciones/estado', ruta => ruta.fulfill({
+    json: activo && actual.id === usuario.id
+      ? {
+        ...estado, planEfectivo: 'PREMIUM', estado: 'ACTIVA', tienePortal: true,
+        cancelaAlFinPeriodo: true, finPeriodoActual: '2027-01-15T12:00:00Z',
+      }
+      : estado,
+  }))
+  await page.route(`**/api/suscripciones/checkout/${sessionId}`, ruta => {
+    consultasCheckout++
+    activo = true
+    return ruta.fulfill({ json: { sessionId, estado: 'ACTIVO', planEfectivo: 'PREMIUM', mensaje: 'Tu plan Premium está activo.' } })
+  })
+
+  await page.goto(`/?pago=resultado&session_id=${sessionId}`)
+  await expect(page.getByRole('heading', { name: 'Premium activo' })).toBeVisible()
+  await page.getByRole('button', { name: 'Mi cuenta' }).click()
+  await page.getByRole('button', { name: 'Mi perfil' }).click()
+  await expect(page.getByRole('button', { name: 'Gestionar suscripción' })).toBeVisible()
+  await expect(page.getByRole('status')).toContainText(/Tu plan Premium termina el 15\/1\/2027\./)
+
+  const antesDeSalir = consultasCheckout
+  await page.getByRole('button', { name: 'Mi cuenta' }).click()
+  await page.getByRole('button', { name: 'Cerrar sesión' }).click()
+  await page.getByRole('button', { name: 'Iniciar sesión' }).click()
+  await page.getByLabel('Correo electrónico', { exact: true }).fill(usuarioB.correo)
+  await page.getByLabel('Contraseña', { exact: true }).fill('Prueba123!')
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Mi perfil' })).toBeVisible()
+  expect(consultasCheckout).toBe(antesDeSalir)
+})

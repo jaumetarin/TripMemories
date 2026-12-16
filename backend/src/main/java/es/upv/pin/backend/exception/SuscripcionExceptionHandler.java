@@ -14,8 +14,16 @@ import org.springframework.web.server.ResponseStatusException;
 public class SuscripcionExceptionHandler {
     @ExceptionHandler(ResponseStatusException.class)
     ResponseEntity<Map<String, String>> solicitud(ResponseStatusException error) {
+        String codigo = switch (error.getStatusCode().value()) {
+            case 401 -> "SESION_REQUERIDA";
+            case 404 -> "SESION_NO_ENCONTRADA";
+            case 409 -> "CONFLICTO_SUSCRIPCION";
+            case 502 -> "STRIPE_NO_DISPONIBLE";
+            default -> "SUSCRIPCION_NO_DISPONIBLE";
+        };
+        String mensaje = error.getReason() != null ? error.getReason() : "No se ha podido completar la operación de suscripción.";
         return ResponseEntity.status(error.getStatusCode()).cacheControl(CacheControl.noStore())
-                .body(Map.of("codigo", "SUSCRIPCION_NO_DISPONIBLE", "mensaje", error.getReason()));
+                .body(Map.of("codigo", codigo, "mensaje", mensaje));
     }
 
     @ExceptionHandler(StripeException.class)

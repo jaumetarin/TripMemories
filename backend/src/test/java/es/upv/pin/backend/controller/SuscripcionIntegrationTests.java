@@ -184,6 +184,47 @@ class SuscripcionIntegrationTests extends PostgresTest {
         assertEquals("FREE", plan(usuario));
         assertEquals("PENDIENTE", estadoCheckout("cs_impagado"));
         verify(stripe, never()).consultarSuscripcion("sub_impagada");
+
+        enviarEvento(evento("evt_checkout_fallido", "checkout.session.async_payment_failed", datos, 1050))
+                .andExpect(status().isOk());
+        assertEquals("FALLIDA", estadoCheckout("cs_impagado"));
+        mvc.perform(get("/api/suscripciones/checkout/cs_impagado").with(user(usuario)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.estado").value("FALLIDO"));
+    }
+
+    @Test
+    void pagoAsincronoConfirmadoActivaPremiumYCheckoutImpagadoExpiradoPermiteReintentar() throws Exception {
+        var usuario = nuevoUsuario();
+        prepararCheckout(usuario, "cs_async", "cus_async");
+        var activa = remota(usuario, "sub_async", "cus_async", "active");
+        when(stripe.consultarSuscripcion("sub_async")).thenReturn(activa);
+        enviarEvento(evento("evt_async_ok", "checkout.session.async_payment_succeeded",
+                checkoutStripe(usuario, "cs_async", "cus_async", "sub_async"), 1000)).andExpect(status().isOk());
+        assertEquals("PREMIUM", plan(usuario));
+        assertEquals("COMPLETADA", estadoCheckout("cs_async"));
+
+        var otro = nuevoUsuario();
+        prepararCheckout(otro, "cs_roto", "cus_roto");
+        var anterior = new Session();
+        anterior.setId("cs_roto");
+        anterior.setStatus("complete");
+        anterior.setPaymentStatus("unpaid");
+        anterior.setSubscription("sub_rota");
+        var fallida = remota(otro, "sub_rota", "cus_roto", "incomplete_expired");
+        var nueva = new Session();
+        nueva.setId("cs_nueva");
+        nueva.setUrl("https://checkout.stripe.com/c/pay/cs_nueva");
+        nueva.setStatus("open");
+        when(stripe.habilitada()).thenReturn(true);
+        when(stripe.consultarCheckout("cs_roto")).thenReturn(anterior);
+        when(stripe.consultarSuscripcion("sub_rota")).thenReturn(fallida);
+        when(stripe.crearCheckout(otro.getId(), "cus_roto", "cs_roto")).thenReturn(nueva);
+
+        mvc.perform(post("/api/suscripciones/checkout").with(user(otro)).with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sessionId").value("cs_nueva"));
+        assertEquals("FALLIDA", estadoCheckout("cs_roto"));
+        assertEquals("PENDIENTE", estadoCheckout("cs_nueva"));
     }
 
     @Test

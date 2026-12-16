@@ -45,8 +45,12 @@ export function ResultadoPago({ sessionId, cancelado, onPlanes }: {
             ? datos.mensaje : 'No se ha podido comprobar el pago.')
         }
         setConsulta({ estado: datos.estado, mensaje: datos.mensaje })
-        if (datos.estado === 'PENDIENTE') siguiente = window.setTimeout(consultar, 1500)
-        else limite.removeEventListener('abort', alAgotar)
+        if (datos.estado === 'PENDIENTE') {
+          siguiente = window.setTimeout(consultar, 1500)
+        } else {
+          limite.removeEventListener('abort', alAgotar)
+          if (datos.estado === 'ACTIVO') window.dispatchEvent(new Event('suscripcion-actualizada'))
+        }
       } catch (fallo) {
         if (signal.aborted) return
         limite.removeEventListener('abort', alAgotar)
@@ -71,7 +75,8 @@ export function ResultadoPago({ sessionId, cancelado, onPlanes }: {
     : sessionId ? consulta : { estado: 'FALLIDO', mensaje: 'Falta el identificador de esta sesión de pago.' }
   const tipo = resultado.estado === 'FALLIDO' ? 'error' : resultado.estado === 'ACTIVO' ? 'confirmacion' : 'informacion'
 
-  return <section className="resultado-pago" aria-labelledby="resultado-pago-titulo">
+  return <section className="resultado-pago" aria-labelledby="resultado-pago-titulo"
+    aria-busy={!cancelado && Boolean(sessionId) && resultado.estado === 'PENDIENTE' && !resultado.reintentar}>
     <h1 id="resultado-pago-titulo">{titulos[resultado.estado]}</h1>
     <Aviso tipo={tipo}>{resultado.mensaje}</Aviso>
     <div className="resultado-pago-acciones">

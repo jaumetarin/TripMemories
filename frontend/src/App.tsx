@@ -33,9 +33,9 @@ const vieneDeVerificacion = fragmentoInicial.has('verificar-correo')
 const tokenInicial = fragmentoInicial.get('verificar-correo') ?? ''
 if (vieneDeVerificacion) window.history.replaceState(null, '', window.location.pathname + window.location.search)
 const retornoPago = new URL(window.location.href)
-const pago = retornoPago.searchParams.get('pago')
-const sesionPago = pago === 'resultado' ? retornoPago.searchParams.get('session_id') : null
-if (pago === 'resultado' || pago === 'cancelado' || pago === 'portal') {
+const pagoInicial = retornoPago.searchParams.get('pago')
+const sesionPagoInicial = pagoInicial === 'resultado' ? retornoPago.searchParams.get('session_id') : null
+if (pagoInicial === 'resultado' || pagoInicial === 'cancelado' || pagoInicial === 'portal') {
   retornoPago.searchParams.delete('pago')
   retornoPago.searchParams.delete('session_id')
   window.history.replaceState(null, '', retornoPago)
@@ -44,12 +44,15 @@ if (pago === 'resultado' || pago === 'cancelado' || pago === 'portal') {
 function AplicacionPrivada() {
   const [pantalla, setPantalla] = useState<Pantalla>(() => {
     if (vieneDeVerificacion) return 'cuenta'
-    if (pago === 'resultado' || pago === 'cancelado') return 'resultado-pago'
-    return pago === 'portal' ? 'planes' : 'inicio'
+    if (pagoInicial === 'resultado' || pagoInicial === 'cancelado') return 'resultado-pago'
+    return pagoInicial === 'portal' ? 'planes' : 'inicio'
   })
+  const [sesionPago, setSesionPago] = useState<string | null>(sesionPagoInicial)
+  const [pagoCancelado, setPagoCancelado] = useState(pagoInicial === 'cancelado')
   const [modoCuenta, setModoCuenta] = useState<ModoCuenta>(vieneDeVerificacion ? 'verificar' : 'login')
   const [tokenVerificacion, setTokenVerificacion] = useState(tokenInicial)
   const [usuario, setUsuario] = useState<UsuarioCuenta | null>(null)
+  const [refrescoSuscripcion, setRefrescoSuscripcion] = useState(0)
   const [estadoSuscripcion, setEstadoSuscripcion] = useState<{ usuarioId: string; estado: EstadoSuscripcion | null } | null>(null)
   const suscripcion = usuario && estadoSuscripcion?.usuarioId === usuario.id ? estadoSuscripcion.estado : null
   const [edicionViaje, setEdicionViaje] = useState<{ usuarioId: string; viaje: ViajeGuardado } | null>(null)
@@ -59,7 +62,7 @@ function AplicacionPrivada() {
   const confirmacion = useConfirmacion()
   const [mensajeSesion, setMensajeSesion] = useState('')
   const [cerrando, setCerrando] = useState(false)
-  const destinoPendiente = useRef<Pantalla>(!vieneDeVerificacion && (pago === 'resultado' || pago === 'cancelado') ? 'resultado-pago' : 'perfil')
+  const destinoPendiente = useRef<Pantalla>('perfil')
   const versionSesion = useRef(0)
   const cierreEnCurso = useRef(false)
   const usuarioActual = useRef<UsuarioCuenta | null>(null)
@@ -72,6 +75,11 @@ function AplicacionPrivada() {
   }, [])
   useEffect(() => { usuarioActual.current = usuario }, [usuario])
   useEffect(() => {
+    const actualizarSuscripcion = () => setRefrescoSuscripcion(actual => actual + 1)
+    window.addEventListener('suscripcion-actualizada', actualizarSuscripcion)
+    return () => window.removeEventListener('suscripcion-actualizada', actualizarSuscripcion)
+  }, [])
+  useEffect(() => {
     if (!usuario) return
     const control = new AbortController()
     consultarSuscripcion(control.signal).then(estado => {
@@ -80,7 +88,7 @@ function AplicacionPrivada() {
       if (!control.signal.aborted) setEstadoSuscripcion(null)
     })
     return () => control.abort()
-  }, [usuario])
+  }, [usuario, refrescoSuscripcion])
 
   const perderSesion = useCallback(() => {
     versionSesion.current++
@@ -160,6 +168,10 @@ function AplicacionPrivada() {
       setMensajeSesion(AVISO_ACCESO)
       return
     }
+    if (pantalla === 'resultado-pago' && destino !== 'resultado-pago') {
+      setSesionPago(null)
+      setPagoCancelado(false)
+    }
     setPantalla(destino)
     if (destino === 'inicio' && mensajeSesion === AVISO_ACCESO) setMensajeSesion('')
     contenido.current?.focus()
@@ -178,7 +190,8 @@ function AplicacionPrivada() {
       await cerrarSesion()
       versionSesion.current++
       usuarioActual.current = null
-      setUsuario(null); setEstadoSuscripcion(null); setEdicionViaje(null); setPantalla('inicio'); setModoCuenta('login'); setMensajeSesion('Has cerrado sesión.')
+      destinoPendiente.current = 'perfil'
+      setUsuario(null); setEstadoSuscripcion(null); setEdicionViaje(null); setSesionPago(null); setPagoCancelado(false); setPantalla('inicio'); setModoCuenta('login'); setMensajeSesion('Has cerrado sesión.')
       const canal = new BroadcastChannel('rute-sesion'); canal.postMessage('cerrada'); canal.close()
     } catch { setMensajeSesion('No hemos podido cerrar la sesión en el servidor. Vuelve a intentarlo.') }
     finally { cierreEnCurso.current = false; setCerrando(false) }
@@ -211,9 +224,9 @@ function AplicacionPrivada() {
             destinoPendiente.current = 'perfil'
           }} />)}
         {pantalla === 'resultado-pago' && (comprobandoSesion ? <p role="status">Comprobando tu sesión…</p>
-          : usuario && <ResultadoPago key={usuario.id} sessionId={sesionPago} cancelado={pago === 'cancelado'}
-            onPlanes={() => { void comprobarSesion(); void navegar('planes') }} />)}
-        {pantalla === 'perfil' && usuario && <MiPerfil usuario={usuario} tienePortal={suscripcion?.tienePortal === true && suscripcion.enPeriodoGracia !== true} onCrear={crearItinerario}
+          : usuario && <ResultadoPago key={usuario.id} sessionId={sesionPago} cancelado={pagoCancelado}
+            onPlanes={() => { setRefrescoSuscripcion(actual => actual + 1); void navegar('planes') }} />)}
+        {pantalla === 'perfil' && usuario && <MiPerfil usuario={usuario} suscripcion={suscripcion} onCrear={crearItinerario}
           onViajes={() => { void navegar('viajes') }}
           onRecuerdos={() => { void navegar('recuerdos', () => setAlbumInicial(null)) }}
           onPlanes={() => { void navegar('planes') }} />}
