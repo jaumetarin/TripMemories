@@ -11,6 +11,7 @@ import java.time.OffsetDateTime;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -70,7 +71,7 @@ public class SuscripcionService {
         return new CheckoutDto(sesion.getUrl(), sesion.getId());
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public EstadoSuscripcionDto estado(UUID usuarioId) {
         Plan plan = planes.actual(usuarioId);
         boolean habilitada = stripe.habilitada();

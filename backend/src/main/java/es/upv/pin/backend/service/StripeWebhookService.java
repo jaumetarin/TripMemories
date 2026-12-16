@@ -116,19 +116,28 @@ public class StripeWebhookService {
         }
         var items = vigente.getItems();
         var item = items == null || items.getData() == null || items.getData().isEmpty() ? null : items.getData().getFirst();
-        if (item == null || !stripe.esPrecioPremium(item)) return null;
+        boolean esPremium = item != null && stripe.esPrecioPremium(item);
         EstadoSuscripcion estado = switch (vigente.getStatus()) {
-            case "active", "trialing" -> EstadoSuscripcion.ACTIVA;
-            default -> remoto.equals(actual.suscripcionId()) ? actual.estado() : EstadoSuscripcion.INACTIVA;
+            case "active", "trialing" -> esPremium ? EstadoSuscripcion.ACTIVA : EstadoSuscripcion.EXPIRADA;
+            case "past_due" -> esPremium ? EstadoSuscripcion.PERIODO_GRACIA : EstadoSuscripcion.EXPIRADA;
+            case "canceled" -> EstadoSuscripcion.CANCELADA;
+            case "unpaid" -> EstadoSuscripcion.IMPAGADA;
+            case "incomplete_expired", "paused" -> EstadoSuscripcion.EXPIRADA;
+            case "incomplete" -> EstadoSuscripcion.INACTIVA;
+            default -> throw new IllegalStateException("Estado de suscripción desconocido.");
         };
-        suscripciones.guardarEstado(usuario, remoto, estado, Boolean.TRUE.equals(vigente.getCancelAtPeriodEnd()),
-                fecha(item.getCurrentPeriodStart()), fecha(item.getCurrentPeriodEnd()), fecha(evento.getCreated()));
-        if (estado == EstadoSuscripcion.ACTIVA) usuarios.cambiarPlan(usuario, Plan.PREMIUM);
+        boolean cancela = estado.concedePremium() && Boolean.TRUE.equals(vigente.getCancelAtPeriodEnd());
+        suscripciones.guardarEstado(usuario, remoto, estado, cancela,
+                item == null ? null : fecha(item.getCurrentPeriodStart()),
+                item == null ? null : fecha(item.getCurrentPeriodEnd()), fecha(evento.getCreated()));
+        Plan plan = estado.concedePremium() ? Plan.PREMIUM : Plan.FREE;
+        if (usuarios.buscarPlan(usuario).orElseThrow() != plan) usuarios.cambiarPlan(usuario, plan);
         return estado;
     }
 
     private void actualizarCheckout(UUID usuario, String sesion, EstadoSuscripcion estado) {
-        if (estado == EstadoSuscripcion.ACTIVA) suscripciones.cambiarCheckout(usuario, sesion, "COMPLETADA");
+        if (estado == null || estado == EstadoSuscripcion.INACTIVA) return;
+        suscripciones.cambiarCheckout(usuario, sesion, estado.concedePremium() ? "COMPLETADA" : "FALLIDA");
     }
 
     private static OffsetDateTime fecha(Long timestamp) {

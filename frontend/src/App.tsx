@@ -10,6 +10,7 @@ import { useConfirmacion } from './components/useConfirmacion'
 import { Cabecera } from './components/Cabecera'
 import { PiePagina } from './components/PiePagina'
 import { PantallaProtegida } from './components/PantallaProtegida'
+import { BotonPortalSuscripcion } from './components/BotonPortalSuscripcion'
 import { consultarSuscripcion } from './suscripciones'
 import type { EstadoSuscripcion } from './suscripciones'
 
@@ -181,6 +182,10 @@ function AplicacionPrivada() {
       <main className={`contenido${pantalla === 'inicio' ? ' contenido-inicio' : pantalla === 'cuenta' && (modoCuenta === 'registro' || modoCuenta === 'login') ? ' contenido-acceso' : ''}`} id="contenido" ref={contenido} tabIndex={-1}>
         <PantallaProtegida key={pantalla} onInicio={() => { void navegar('inicio') }}>
         <Suspense fallback={<p role="status">Cargando pantalla…</p>}>
+        {suscripcion?.enPeriodoGracia === true && <Aviso tipo="informacion">
+          <p>Tu suscripción Premium está en período de gracia. Actualiza el método de pago para conservarla.</p>
+          {suscripcion.tienePortal === true && <BotonPortalSuscripcion />}
+        </Aviso>}
         {mensajeSesion && mensajeSesion !== AVISO_ACCESO && <Aviso tipo={mensajeSesion === 'Has cerrado sesión.' ? 'confirmacion' : mensajeSesion.startsWith('Tu sesión') ? 'informacion' : 'error'} onCerrar={() => setMensajeSesion('')}>{mensajeSesion}</Aviso>}
         {pantalla === 'cuenta' && (comprobandoSesion ? <p role="status">Comprobando tu sesión…</p>
           : <Cuenta key={modoCuenta + tokenVerificacion} modo={modoCuenta} token={tokenVerificacion} onCambiar={modo => {

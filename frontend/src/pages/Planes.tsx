@@ -87,6 +87,9 @@ export function Planes({ usuarioId, suscripcion, onEntrar }: { usuarioId?: strin
     {error && <Aviso tipo="error" ref={errores}>{error}<button className="boton" type="button" disabled={cambiando || cargando} onClick={() => { version.current++; setCargando(true); setError(''); setMensaje(''); setIntento(i => i + 1) }}>Reintentar consulta</button></Aviso>}
     {mensaje && <Aviso tipo="confirmacion" onCerrar={() => setMensaje('')}>{mensaje}</Aviso>}
     {cargando && <p className="planes-carga" role="status">Consultando los planes…</p>}
+    {suscripcion?.cancelaAlFinPeriodo === true && suscripcion.finPeriodoActual && <Aviso tipo="informacion">
+      Tu plan Premium termina el {new Date(suscripcion.finPeriodoActual).toLocaleDateString('es-ES')}.
+    </Aviso>}
     {suscripcion?.tienePortal === true && <BotonPortalSuscripcion />}
     <div className="planes-tarjetas">{oferta.map(p => <article className={`plan-tarjeta${p.plan === 'PREMIUM' ? ' plan-destacado' : ''}`} key={p.plan} aria-labelledby={`plan-${p.plan}`}>
       <div className="plan-etiquetas"><span className="plan-etiqueta">{p.plan === 'FREE' ? 'Para empezar a explorar' : 'Para seguir descubriendo'}</span>

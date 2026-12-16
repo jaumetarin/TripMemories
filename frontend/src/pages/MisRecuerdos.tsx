@@ -249,6 +249,9 @@ export function MisRecuerdos({ usuarioId, viajeInicialId, onVerViajes }: Props) 
     <h1 id="recuerdos-titulo" ref={!porLugar ? titulo : undefined} tabIndex={-1}>{contenido ? contenido.album.titulo : 'Mis recuerdos'}</h1>
     <p className="subtitulo">{contenido ? 'Los momentos de este viaje, en un solo lugar.' : 'Tus viajes, tus momentos, tus recuerdos.'}</p></div><button className="boton boton-secundario" type="button" disabled={ocupado || (contenido !== null && (cargando || contenido.album.eliminando))} onClick={contenido ? () => selector.current?.click() : onVerViajes}>{contenido ? 'Seleccionar foto' : 'Ver mis viajes'}<Icon name={contenido ? 'sumar' : 'flecha'} /></button></div>
     {error && <Aviso tipo="error" ref={errores}>{error}</Aviso>}{mensaje && <Aviso tipo={mensaje.startsWith('Este viaje') ? 'informacion' : 'confirmacion'} onCerrar={() => setMensaje('')}>{mensaje}</Aviso>}
+    {contenido && contenido.bytesUsados > contenido.limites.cuotaBytes && <Aviso tipo="informacion">
+      Tus fotos guardadas siguen disponibles. Para subir nuevas fotos, libera espacio o vuelve a Premium.
+    </Aviso>}
     {!contenido && <label className="recuerdos-busqueda">Buscar recuerdos por viaje
       <input type="search" value={busquedaViaje} onChange={e => setBusquedaViaje(e.target.value)} placeholder="Título del viaje o destino" />
     </label>}

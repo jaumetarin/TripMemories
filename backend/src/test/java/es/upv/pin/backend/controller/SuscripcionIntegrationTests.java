@@ -148,6 +148,50 @@ class SuscripcionIntegrationTests extends PostgresTest {
         assertEquals("PREMIUM", plan(usuario));
     }
 
+    @Test
+    void sigueEstadoVigenteAunqueLleguenFacturasFueraDeOrden() throws Exception {
+        var usuario = nuevoUsuario();
+        prepararCheckout(usuario, "cs_ciclo", "cus_ciclo");
+        when(stripe.habilitada()).thenReturn(true);
+        var vigente = remota(usuario, "sub_ciclo", "cus_ciclo", "active");
+        when(stripe.consultarSuscripcion("sub_ciclo")).thenReturn(vigente);
+        enviarEvento(evento("evt_ciclo_alta", "checkout.session.completed",
+                checkoutStripe(usuario, "cs_ciclo", "cus_ciclo", "sub_ciclo"), 1000)).andExpect(status().isOk());
+
+        vigente.setCancelAtPeriodEnd(true);
+        String actualizacion = """
+                {"id":"sub_ciclo","object":"subscription","customer":"cus_ciclo","status":"active"}
+                """;
+        enviarEvento(evento("evt_ciclo_fin", "customer.subscription.updated", actualizacion, 1100)).andExpect(status().isOk());
+        mvc.perform(get("/api/suscripciones/estado").with(user(usuario)))
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.cancelaAlFinPeriodo").value(true)).andExpect(jsonPath("$.finPeriodoActual").isNotEmpty())
+                .andExpect(jsonPath("$.planEfectivo").value("PREMIUM"));
+
+        String factura = """
+                {"id":"in_ciclo","object":"invoice","customer":"cus_ciclo",
+                 "parent":{"type":"subscription_details","subscription_details":{"subscription":"sub_ciclo"}}}
+                """;
+        vigente.setStatus("past_due");
+        enviarEvento(evento("evt_ciclo_impago", "invoice.payment_failed", factura, 1300)).andExpect(status().isOk());
+        mvc.perform(get("/api/suscripciones/estado").with(user(usuario)))
+                .andExpect(jsonPath("$.enPeriodoGracia").value(true)).andExpect(jsonPath("$.graciaHasta").isEmpty())
+                .andExpect(jsonPath("$.planEfectivo").value("PREMIUM"));
+
+        vigente.setStatus("active");
+        enviarEvento(evento("evt_ciclo_pagado", "invoice.paid", factura, 1400)).andExpect(status().isOk());
+        enviarEvento(evento("evt_ciclo_impago_tardio", "invoice.payment_failed", factura, 1301)).andExpect(status().isOk());
+        mvc.perform(get("/api/suscripciones/estado").with(user(usuario)))
+                .andExpect(jsonPath("$.enPeriodoGracia").value(false)).andExpect(jsonPath("$.planEfectivo").value("PREMIUM"));
+
+        vigente.setStatus("canceled");
+        vigente.setItems(null);
+        enviarEvento(evento("evt_ciclo_cancelado", "customer.subscription.deleted", actualizacion, 1500)).andExpect(status().isOk());
+        enviarEvento(evento("evt_ciclo_pagado_tardio", "invoice.paid", factura, 1401)).andExpect(status().isOk());
+        mvc.perform(get("/api/suscripciones/estado").with(user(usuario)))
+                .andExpect(jsonPath("$.estado").value("CANCELADA")).andExpect(jsonPath("$.planEfectivo").value("FREE"));
+    }
+
     private ResultActions enviarEvento(String payload) throws Exception {
         return mvc.perform(post("/api/webhooks/stripe").contentType("application/json").content(payload)
                 .header("Stripe-Signature", firma(payload)));
