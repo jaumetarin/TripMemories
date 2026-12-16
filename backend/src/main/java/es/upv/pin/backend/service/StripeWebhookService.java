@@ -20,16 +20,21 @@ import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import static es.upv.pin.backend.service.MetricaUsoService.Tipo.*;
+
 @Service
 public class StripeWebhookService {
     private final StripePasarelaClient stripe;
     private final SuscripcionRepository suscripciones;
     private final UsuarioRepository usuarios;
+    private final MetricaUsoService metricas;
 
-    public StripeWebhookService(StripePasarelaClient stripe, SuscripcionRepository suscripciones, UsuarioRepository usuarios) {
+    public StripeWebhookService(StripePasarelaClient stripe, SuscripcionRepository suscripciones,
+            UsuarioRepository usuarios, MetricaUsoService metricas) {
         this.stripe = stripe;
         this.suscripciones = suscripciones;
         this.usuarios = usuarios;
+        this.metricas = metricas;
     }
 
     @Transactional(rollbackFor = StripeException.class)
@@ -131,7 +136,19 @@ public class StripeWebhookService {
                 item == null ? null : fecha(item.getCurrentPeriodStart()),
                 item == null ? null : fecha(item.getCurrentPeriodEnd()), fecha(evento.getCreated()));
         Plan plan = estado.concedePremium() ? Plan.PREMIUM : Plan.FREE;
-        if (usuarios.buscarPlan(usuario).orElseThrow() != plan) usuarios.cambiarPlan(usuario, plan);
+        if (usuarios.buscarPlan(usuario).orElseThrow() != plan) {
+            usuarios.cambiarPlan(usuario, plan);
+            if (plan == Plan.FREE) metricas.registrar(BAJADA_A_FREE, usuario, plan);
+        }
+        if (estado != actual.estado()) {
+            switch (estado) {
+                case ACTIVA -> metricas.registrar(actual.estado() == EstadoSuscripcion.PERIODO_GRACIA
+                        ? PERIODO_GRACIA_RECUPERADO : SUSCRIPCION_ACTIVADA, usuario, plan);
+                case PERIODO_GRACIA -> metricas.registrar(PERIODO_GRACIA_INICIADO, usuario, plan);
+                case CANCELADA -> metricas.registrar(SUSCRIPCION_CANCELADA, usuario, plan);
+                default -> { }
+            }
+        }
         return estado;
     }
 

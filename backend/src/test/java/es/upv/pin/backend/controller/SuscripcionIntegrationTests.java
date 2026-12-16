@@ -6,8 +6,10 @@ import com.stripe.model.SubscriptionItemCollection;
 import com.stripe.model.checkout.Session;
 import es.upv.pin.backend.PostgresTest;
 import es.upv.pin.backend.client.StripePasarelaClient;
+import es.upv.pin.backend.model.Plan;
 import es.upv.pin.backend.model.Usuario;
 import es.upv.pin.backend.model.UsuarioAutenticado;
+import es.upv.pin.backend.service.MetricaUsoService;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.HexFormat;
@@ -26,6 +28,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static es.upv.pin.backend.service.MetricaUsoService.Tipo.*;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -42,6 +45,7 @@ class SuscripcionIntegrationTests extends PostgresTest {
     @Autowired MockMvc mvc;
     @Autowired JdbcClient jdbc;
     @MockitoBean StripePasarelaClient stripe;
+    @MockitoBean MetricaUsoService metricas;
 
     @Test
     void checkoutProtegidoReutilizaLaSesionYNoConcedePremium() throws Exception {
@@ -66,6 +70,7 @@ class SuscripcionIntegrationTests extends PostgresTest {
         }
         verify(stripe).crearCliente(id, usuario.getUsername());
         verify(stripe).crearCheckout(id, "cus_checkout", "inicial");
+        verify(metricas).registrar(CHECKOUT_INICIADO, id, Plan.PREMIUM);
         assertEquals("PENDIENTE", jdbc.sql("SELECT estado FROM sesion_checkout_stripe WHERE usuario_id = :id")
                 .param("id", id).query(String.class).single());
         mvc.perform(get("/api/planes/actual").with(user(usuario)))
@@ -146,6 +151,7 @@ class SuscripcionIntegrationTests extends PostgresTest {
         enviarEvento(payload).andExpect(status().isOk());
         enviarEvento(payload).andExpect(status().isOk());
         verify(stripe).consultarSuscripcion("sub_firmada");
+        verify(metricas).registrar(SUSCRIPCION_ACTIVADA, usuario.getId(), Plan.PREMIUM);
         assertEquals(1, eventos("evt_firmado"));
         assertEquals("PREMIUM", plan(usuario));
         assertEquals("COMPLETADA", estadoCheckout("cs_firmado"));
@@ -210,6 +216,10 @@ class SuscripcionIntegrationTests extends PostgresTest {
         enviarEvento(evento("evt_ciclo_pagado_tardio", "invoice.paid", factura, 1401)).andExpect(status().isOk());
         mvc.perform(get("/api/suscripciones/estado").with(user(usuario)))
                 .andExpect(jsonPath("$.estado").value("CANCELADA")).andExpect(jsonPath("$.planEfectivo").value("FREE"));
+        verify(metricas).registrar(PERIODO_GRACIA_INICIADO, usuario.getId(), Plan.PREMIUM);
+        verify(metricas).registrar(PERIODO_GRACIA_RECUPERADO, usuario.getId(), Plan.PREMIUM);
+        verify(metricas).registrar(SUSCRIPCION_CANCELADA, usuario.getId(), Plan.FREE);
+        verify(metricas).registrar(BAJADA_A_FREE, usuario.getId(), Plan.FREE);
     }
 
     private ResultActions enviarEvento(String payload) throws Exception {

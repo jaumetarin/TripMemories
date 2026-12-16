@@ -1,6 +1,7 @@
 package es.upv.pin.backend.service;
 
 import es.upv.pin.backend.dto.*;
+import es.upv.pin.backend.model.Plan;
 import es.upv.pin.backend.repository.AlbumRepository;
 import es.upv.pin.backend.repository.AlbumRepository.FotoPrivada;
 import java.time.Duration;
@@ -14,6 +15,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
+import static es.upv.pin.backend.service.MetricaUsoService.Tipo.CUOTA_FOTOS_AGOTADA;
+import static es.upv.pin.backend.service.MetricaUsoService.Tipo.FOTO_SUBIDA;
+
 @Service
 public class AlbumService {
     private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(AlbumService.class);
@@ -22,9 +26,12 @@ public class AlbumService {
     private final ValidadorFotos validador;
     private final TransactionTemplate transacciones;
     private final PlanService planes;
+    private final MetricaUsoService metricas;
     private final Semaphore subidas = new Semaphore(2);
-    public AlbumService(AlbumRepository albumes, AlmacenamientoFotos archivos, ValidadorFotos validador, TransactionTemplate transacciones, PlanService planes) {
+    public AlbumService(AlbumRepository albumes, AlmacenamientoFotos archivos, ValidadorFotos validador,
+            TransactionTemplate transacciones, PlanService planes, MetricaUsoService metricas) {
         this.albumes=albumes; this.archivos=archivos; this.validador=validador; this.transacciones=transacciones; this.planes=planes;
+        this.metricas = metricas;
     }
     public AlbumDto crearExterno(UUID usuario, ViajeExternoDto entrada, UUID solicitud) {
         if ((entrada.fechaInicio() == null) != (entrada.fechaFin() == null)
@@ -71,13 +78,15 @@ public class AlbumService {
         try {
             var preparada=validador.preparar(archivo);
             UUID id=UUID.randomUUID();
-            transacciones.executeWithoutResult(tx -> {
+            var plan = transacciones.execute(tx -> {
                 albumes.bloquearCuenta(usuario); comprobarSubida(usuario,albumId);
                 if (albumes.numeroFotos(albumId)>=validador.limites().maxFotosAlbum())
                     throw new ResponseStatusException(HttpStatus.CONFLICT,"El álbum ha alcanzado su límite de fotos.");
-                if (preparada.bytesTotales()>planes.actual(usuario).cuotaBytes()-albumes.bytesUsados(usuario))
-                    throw new ResponseStatusException(HttpStatus.CONFLICT,"No queda espacio suficiente en tu cuenta para esta foto y su miniatura.");
+                var efectivo = planes.actual(usuario);
+                if (preparada.bytesTotales()>efectivo.cuotaBytes()-albumes.bytesUsados(usuario))
+                    throw new CuotaFotosAgotada(efectivo);
                 albumes.reservar(id,albumId,preparada);
+                return efectivo;
             });
             try {
                 archivos.guardar(id+"/original",preparada.original());
@@ -104,8 +113,22 @@ public class AlbumService {
                 throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                         "No se ha podido confirmar la subida. Revisa el álbum antes de reintentar; ninguna subida pendiente se muestra como disponible.");
             }
-            return foto(usuario,id).datos();
+            var guardada = foto(usuario,id).datos();
+            metricas.registrar(FOTO_SUBIDA, usuario, plan);
+            return guardada;
+        } catch (CuotaFotosAgotada limite) {
+            metricas.registrar(CUOTA_FOTOS_AGOTADA, usuario, limite.plan);
+            throw limite;
         } finally { subidas.release(); }
+    }
+
+    private static class CuotaFotosAgotada extends ResponseStatusException {
+        private final Plan plan;
+
+        CuotaFotosAgotada(Plan plan) {
+            super(HttpStatus.CONFLICT, "No queda espacio suficiente en tu cuenta para esta foto y su miniatura.");
+            this.plan = plan;
+        }
     }
     private void comprobarSubida(UUID usuario, UUID albumId) {
         if (album(usuario,albumId).eliminando())

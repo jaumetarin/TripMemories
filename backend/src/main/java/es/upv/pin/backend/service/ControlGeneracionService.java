@@ -11,11 +11,13 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
+
+import static es.upv.pin.backend.service.MetricaUsoService.Tipo.CUOTA_GENERACION_AGOTADA;
+import static es.upv.pin.backend.service.MetricaUsoService.Tipo.ITINERARIO_GENERADO;
 
 @Service
 public class ControlGeneracionService {
@@ -23,15 +25,17 @@ public class ControlGeneracionService {
     private final GeneracionItinerarioService generacion;
     private final ConfiguracionItinerarioService configuraciones;
     private final CuotaGeneracionService cuota;
+    private final MetricaUsoService metricas;
     private final Duration vigencia;
     private final Clock reloj = Clock.systemUTC();
 
     public ControlGeneracionService(GeneracionItinerarioService generacion,
-            ConfiguracionItinerarioService configuraciones, CuotaGeneracionService cuota,
+            ConfiguracionItinerarioService configuraciones, CuotaGeneracionService cuota, MetricaUsoService metricas,
             @Value("${itinerarios.consumo.vigencia-minutos:15}") int vigenciaMinutos) {
         this.generacion = generacion;
         this.configuraciones = configuraciones;
         this.cuota = cuota;
+        this.metricas = metricas;
         if (vigenciaMinutos < 1) throw new IllegalArgumentException("La vigencia debe ser positiva.");
         this.vigencia = Duration.ofMinutes(vigenciaMinutos);
     }
@@ -63,7 +67,12 @@ public class ControlGeneracionService {
             }
             if (estado.enCurso) throw new ControlGeneracionException(HttpStatus.CONFLICT,
                     "Ya estamos preparando un itinerario en esta sesión. Espera a que termine y vuelve a intentarlo.", 2);
-            cuota.reservar(usuario);
+            try {
+                cuota.reservar(usuario);
+            } catch (ControlGeneracionException limite) {
+                if (limite.getEstado() == HttpStatus.TOO_MANY_REQUESTS) metricas.registrar(CUOTA_GENERACION_AGOTADA, usuario, null);
+                throw limite;
+            }
             estado.enCurso = true;
         }
 
@@ -79,6 +88,7 @@ public class ControlGeneracionService {
                         configuracion,
                         resultado
                 );
+                metricas.registrar(ITINERARIO_GENERADO, usuario, null);
                 return new Resultado(
                         resultado,
                         false,

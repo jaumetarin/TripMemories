@@ -23,6 +23,7 @@ import es.upv.pin.backend.service.GeneracionItinerarioService;
 import es.upv.pin.backend.service.ControlGeneracionService;
 import es.upv.pin.backend.service.ConfiguracionItinerarioService;
 import es.upv.pin.backend.service.FechaHoraService;
+import es.upv.pin.backend.service.MetricaUsoService;
 import es.upv.pin.backend.service.PreferenciasService;
 import org.springframework.mock.web.MockHttpSession;
 import org.junit.jupiter.api.Test;
@@ -42,7 +43,7 @@ class GeneracionItinerarioControllerTests {
                             java.time.Instant.parse("2026-01-01T12:00:00Z"),
                             java.time.ZoneOffset.UTC)),
                     new PreferenciasService()),
-            cuota, 15);
+            cuota, mock(MetricaUsoService.class), 15);
 
     private final MockMvc mvc = MockMvcBuilders.standaloneSetup(
             new GeneracionItinerarioController(

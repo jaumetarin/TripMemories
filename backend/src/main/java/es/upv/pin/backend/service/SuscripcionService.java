@@ -15,6 +15,9 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import static es.upv.pin.backend.service.MetricaUsoService.Tipo.CHECKOUT_INICIADO;
+import static es.upv.pin.backend.service.MetricaUsoService.Tipo.PORTAL_ABIERTO;
+
 @Service
 public class SuscripcionService {
     public record CheckoutDto(String checkoutUrl, String sessionId) {}
@@ -28,13 +31,15 @@ public class SuscripcionService {
     private final SuscripcionRepository suscripciones;
     private final UsuarioRepository usuarios;
     private final PlanService planes;
+    private final MetricaUsoService metricas;
 
     public SuscripcionService(StripePasarelaClient stripe, SuscripcionRepository suscripciones,
-            UsuarioRepository usuarios, PlanService planes) {
+            UsuarioRepository usuarios, PlanService planes, MetricaUsoService metricas) {
         this.stripe = stripe;
         this.suscripciones = suscripciones;
         this.usuarios = usuarios;
         this.planes = planes;
+        this.metricas = metricas;
     }
 
     @Transactional(rollbackFor = StripeException.class)
@@ -69,6 +74,7 @@ public class SuscripcionService {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Stripe no ha devuelto una sesión de pago válida.");
         }
         suscripciones.guardarCheckout(usuarioId, sesion.getId());
+        metricas.registrar(CHECKOUT_INICIADO, usuarioId, Plan.PREMIUM);
         return new CheckoutDto(sesion.getUrl(), sesion.getId());
     }
 
@@ -84,12 +90,13 @@ public class SuscripcionService {
 
     public PortalDto portal(UUID usuarioId) throws StripeException {
         exigirStripe();
-        String cliente = suscripciones.buscar(usuarioId).map(Suscripcion::clienteId).orElseThrow(() ->
+        var suscripcion = suscripciones.buscar(usuarioId).filter(s -> s.clienteId() != null).orElseThrow(() ->
                 new ResponseStatusException(HttpStatus.CONFLICT, "Todavía no tienes acceso al portal de Stripe."));
-        String url = stripe.crearPortal(cliente);
+        String url = stripe.crearPortal(suscripcion.clienteId());
         if (url == null || url.isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Stripe no ha devuelto un enlace al portal válido.");
         }
+        metricas.registrar(PORTAL_ABIERTO, usuarioId, suscripcion.estado().concedePremium() ? Plan.PREMIUM : Plan.FREE);
         return new PortalDto(url);
     }
 
