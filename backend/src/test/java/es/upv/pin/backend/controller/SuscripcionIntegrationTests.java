@@ -90,6 +90,23 @@ class SuscripcionIntegrationTests extends PostgresTest {
     }
 
     @Test
+    void portalSoloUsaElClienteDeLaCuentaAutenticada() throws Exception {
+        var usuario = nuevoUsuario();
+        mvc.perform(post("/api/suscripciones/portal").with(user(usuario)).with(csrf()))
+                .andExpect(status().isServiceUnavailable());
+        when(stripe.habilitada()).thenReturn(true);
+        mvc.perform(post("/api/suscripciones/portal").with(user(usuario)).with(csrf()))
+                .andExpect(status().isConflict());
+        prepararCheckout(usuario, "cs_portal", "cus_portal");
+        when(stripe.crearPortal("cus_portal")).thenReturn("https://billing.stripe.com/p/session/prueba");
+        mvc.perform(post("/api/suscripciones/portal").with(user(usuario))).andExpect(status().isForbidden());
+        mvc.perform(post("/api/suscripciones/portal").with(user(usuario)).with(csrf()))
+                .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.portalUrl").value("https://billing.stripe.com/p/session/prueba"));
+        verify(stripe).crearPortal("cus_portal");
+    }
+
+    @Test
     void soloWebhookFirmadoOtorgaPremiumYDuplicadosNoReprocesan() throws Exception {
         var usuario = nuevoUsuario();
         prepararCheckout(usuario, "cs_firmado", "cus_firmado");

@@ -73,6 +73,12 @@ public class StripePasarelaClient {
         return item.getPrice() != null && precioPremium.equals(item.getPrice().getId());
     }
 
+    public String crearPortal(String clienteId) throws StripeException {
+        var datos = com.stripe.param.billingportal.SessionCreateParams.builder()
+                .setCustomer(clienteId).setReturnUrl(frontend + "/?pago=portal").build();
+        return cliente.v1().billingPortal().sessions().create(datos).getUrl();
+    }
+
     private static RequestOptions opciones(String idempotencia) {
         return RequestOptions.builder().setIdempotencyKey(idempotencia).build();
     }

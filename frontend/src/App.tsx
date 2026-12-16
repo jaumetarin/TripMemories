@@ -189,7 +189,7 @@ function AplicacionPrivada() {
           }} onEntrar={actual => {
             versionSesion.current++; usuarioActual.current = actual; setUsuario(actual); setMensajeSesion(''); setPantalla(destinoPendiente.current)
           }} />)}
-        {pantalla === 'perfil' && usuario && <MiPerfil usuario={usuario} onCrear={crearItinerario}
+        {pantalla === 'perfil' && usuario && <MiPerfil usuario={usuario} tienePortal={suscripcion?.tienePortal === true} onCrear={crearItinerario}
           onViajes={() => { void navegar('viajes') }}
           onRecuerdos={() => { void navegar('recuerdos', () => setAlbumInicial(null)) }}
           onPlanes={() => { void navegar('planes') }} />}

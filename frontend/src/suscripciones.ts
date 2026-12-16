@@ -20,11 +20,12 @@ export async function consultarSuscripcion(signal: AbortSignal): Promise<EstadoS
   return respuesta.ok ? respuesta.json() : null
 }
 
-export async function abrirCheckout() {
-  const respuesta = await peticionApi('/api/suscripciones/checkout', { method: 'POST', signal: AbortSignal.timeout(20000) })
+export async function abrirStripe(destino: 'checkout' | 'portal') {
+  const respuesta = await peticionApi(`/api/suscripciones/${destino}`, { method: 'POST', signal: AbortSignal.timeout(20000) })
   const datos = await respuesta.json().catch(() => null)
-  if (!respuesta.ok || typeof datos?.checkoutUrl !== 'string') {
-    throw new Error(typeof datos?.mensaje === 'string' ? datos.mensaje : 'No se ha podido abrir el pago. Vuelve a intentarlo.')
+  const url = destino === 'checkout' ? datos?.checkoutUrl : datos?.portalUrl
+  if (!respuesta.ok || typeof url !== 'string') {
+    throw new Error(typeof datos?.mensaje === 'string' ? datos.mensaje : 'No se ha podido abrir Stripe. Vuelve a intentarlo.')
   }
-  window.location.assign(datos.checkoutUrl)
+  window.location.assign(url)
 }

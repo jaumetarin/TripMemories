@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { Aviso } from '../components/Aviso'
 import { Icon } from '../assets/Icon'
 import { peticionApi } from '../sesion'
-import { abrirCheckout } from '../suscripciones'
+import { abrirStripe } from '../suscripciones'
+import { BotonPortalSuscripcion } from '../components/BotonPortalSuscripcion'
 import type { EstadoSuscripcion } from '../suscripciones'
 import './Planes.css'
 
@@ -71,7 +72,7 @@ export function Planes({ usuarioId, suscripcion, onEntrar }: { usuarioId?: strin
     setCambiando(true)
     setError('')
     try {
-      await abrirCheckout()
+      await abrirStripe('checkout')
     } catch (fallo) {
       setError(fallo instanceof Error ? fallo.message : 'No se ha podido iniciar la contratación.')
       setCambiando(false)
@@ -86,6 +87,7 @@ export function Planes({ usuarioId, suscripcion, onEntrar }: { usuarioId?: strin
     {error && <Aviso tipo="error" ref={errores}>{error}<button className="boton" type="button" disabled={cambiando || cargando} onClick={() => { version.current++; setCargando(true); setError(''); setMensaje(''); setIntento(i => i + 1) }}>Reintentar consulta</button></Aviso>}
     {mensaje && <Aviso tipo="confirmacion" onCerrar={() => setMensaje('')}>{mensaje}</Aviso>}
     {cargando && <p className="planes-carga" role="status">Consultando los planes…</p>}
+    {suscripcion?.tienePortal === true && <BotonPortalSuscripcion />}
     <div className="planes-tarjetas">{oferta.map(p => <article className={`plan-tarjeta${p.plan === 'PREMIUM' ? ' plan-destacado' : ''}`} key={p.plan} aria-labelledby={`plan-${p.plan}`}>
       <div className="plan-etiquetas"><span className="plan-etiqueta">{p.plan === 'FREE' ? 'Para empezar a explorar' : 'Para seguir descubriendo'}</span>
         {actual?.plan === p.plan && <span className="plan-actual">Tu plan actual</span>}</div>

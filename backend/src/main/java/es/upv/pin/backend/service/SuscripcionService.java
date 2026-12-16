@@ -17,6 +17,7 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class SuscripcionService {
     public record CheckoutDto(String checkoutUrl, String sessionId) {}
+    public record PortalDto(String portalUrl) {}
     public record EstadoSuscripcionDto(boolean pagosHabilitados, Plan planEfectivo, EstadoSuscripcion estado,
             boolean enPeriodoGracia, boolean cancelaAlFinPeriodo, OffsetDateTime finPeriodoActual,
             OffsetDateTime graciaHasta, boolean tienePortal) {}
@@ -77,6 +78,17 @@ public class SuscripcionService {
                 s.estado() == EstadoSuscripcion.PERIODO_GRACIA, s.cancelaAlFinPeriodo(), s.finPeriodoActual(),
                 s.graciaHasta(), habilitada && s.clienteId() != null))
                 .orElseGet(() -> new EstadoSuscripcionDto(habilitada, plan, EstadoSuscripcion.INACTIVA, false, false, null, null, false));
+    }
+
+    public PortalDto portal(UUID usuarioId) throws StripeException {
+        exigirStripe();
+        String cliente = suscripciones.buscar(usuarioId).map(Suscripcion::clienteId).orElseThrow(() ->
+                new ResponseStatusException(HttpStatus.CONFLICT, "Todavía no tienes acceso al portal de Stripe."));
+        String url = stripe.crearPortal(cliente);
+        if (url == null || url.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Stripe no ha devuelto un enlace al portal válido.");
+        }
+        return new PortalDto(url);
     }
 
     public boolean gestionaPlan(UUID usuarioId) {

@@ -1,16 +1,18 @@
 import { Icon } from '../assets/Icon'
+import { BotonPortalSuscripcion } from '../components/BotonPortalSuscripcion'
 import type { UsuarioCuenta } from '../sesion'
 import './MiPerfil.css'
 
 type Props = {
   usuario: UsuarioCuenta
+  tienePortal: boolean
   onCrear: () => void
   onViajes: () => void
   onRecuerdos: () => void
   onPlanes: () => void
 }
 
-export function MiPerfil({ usuario, onCrear, onViajes, onRecuerdos, onPlanes }: Props) {
+export function MiPerfil({ usuario, tienePortal, onCrear, onViajes, onRecuerdos, onPlanes }: Props) {
   const inicial = Array.from(usuario.nombre.trim())[0]?.toLocaleUpperCase('es') || 'R'
   return <section className="mi-perfil" aria-labelledby="perfil-titulo">
     <header className="perfil-encabezado">
@@ -31,6 +33,7 @@ export function MiPerfil({ usuario, onCrear, onViajes, onRecuerdos, onPlanes }: 
           <div><dt>Correo electrónico</dt><dd>{usuario.correo}</dd></div>
         </dl>
         <p className="perfil-ayuda">La edición de los datos de tu cuenta estará disponible próximamente.</p>
+        {tienePortal && <BotonPortalSuscripcion />}
         <p className="perfil-privacidad"><Icon name="candado" /> Tus álbumes son privados. Solo tú puedes ver las fotos que guardas en Rute.</p>
         <button className="boton boton-secundario" type="button" onClick={onCrear}>Crear mi itinerario <Icon name="flecha" /></button>
         <nav className="perfil-accesos" aria-label="Tu espacio personal">

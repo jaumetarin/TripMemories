@@ -5,6 +5,7 @@ import es.upv.pin.backend.model.UsuarioAutenticado;
 import es.upv.pin.backend.service.SuscripcionService;
 import es.upv.pin.backend.service.SuscripcionService.CheckoutDto;
 import es.upv.pin.backend.service.SuscripcionService.EstadoSuscripcionDto;
+import es.upv.pin.backend.service.SuscripcionService.PortalDto;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -30,5 +31,10 @@ public class SuscripcionController {
     @GetMapping("/estado")
     public ResponseEntity<EstadoSuscripcionDto> estado(@AuthenticationPrincipal UsuarioAutenticado usuario) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(servicio.estado(usuario.getId()));
+    }
+
+    @PostMapping("/portal")
+    public ResponseEntity<PortalDto> portal(@AuthenticationPrincipal UsuarioAutenticado usuario) throws StripeException {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(servicio.portal(usuario.getId()));
     }
 }
