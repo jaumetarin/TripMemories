@@ -34,12 +34,12 @@ public class AlbumController {
                 .body(servicio.crearExterno(usuario.getId(),entrada,solicitud == null ? UUID.randomUUID() : solicitud));
     }
     @GetMapping("/recuerdos/lugares")
-    public ResponseEntity<List<RecuerdoLugarDto>> recuerdosPorLugar(@AuthenticationPrincipal UsuarioAutenticado usuario, @RequestParam(defaultValue="") String texto, @RequestParam(defaultValue="0") int pagina) {
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(servicio.recuerdosPorLugar(usuario.getId(),texto,pagina));
+    public ResponseEntity<List<RecuerdoLugarDto>> recuerdosPorLugar(@AuthenticationPrincipal UsuarioAutenticado usuario, @RequestParam(defaultValue="") String texto, @RequestParam(required=false) UUID despues) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(servicio.recuerdosPorLugar(usuario.getId(),texto,despues));
     }
     @GetMapping("/recuerdos/lugares/catalogo")
-    public ResponseEntity<List<LugarFotoDto>> lugares(@AuthenticationPrincipal UsuarioAutenticado usuario) {
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(servicio.lugaresPropios(usuario.getId()));
+    public ResponseEntity<List<LugarFotoDto>> lugares(@AuthenticationPrincipal UsuarioAutenticado usuario, @RequestParam(defaultValue="") String texto, @RequestParam(required=false) String despues) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(servicio.lugaresPropios(usuario.getId(),texto,despues));
     }
     @GetMapping("/albumes")
     public ResponseEntity<List<AlbumDto>> listar(@AuthenticationPrincipal UsuarioAutenticado usuario) {

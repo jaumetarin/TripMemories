@@ -62,9 +62,9 @@ public class AlbumRepository {
                 .query((r,n) -> new FotoPrivada(foto(r),r.getObject("album_id",UUID.class),r.getString("ruta_privada"),r.getString("ruta_miniatura"))).optional();
     }
     public List<RecuerdoLugarDto> recuerdosPorLugar(UUID usuario) {
-        return recuerdosPorLugar(usuario,"",0);
+        return recuerdosPorLugar(usuario,"",null);
     }
-    public List<RecuerdoLugarDto> recuerdosPorLugar(UUID usuario, String texto, int pagina) {
+    public List<RecuerdoLugarDto> recuerdosPorLugar(UUID usuario, String texto, UUID despues) {
         return jdbc.sql("""
                 SELECT f.*, a.id AS origen_album, v.titulo AS origen_viaje,
                     COALESCE(f.lugar_id_libre, act.lugar_id) AS lugar_clave,
@@ -79,8 +79,9 @@ public class AlbumRepository {
                     AND COALESCE(f.lugar_nombre_libre,act.lugar_nombre) IS NOT NULL
                 AND (strpos(translate(lower(COALESCE(f.lugar_nombre_libre,act.lugar_nombre)),'áéíóúüñ','aeiouun'),translate(lower(:texto),'áéíóúüñ','aeiouun')) > 0
                         OR strpos(translate(lower(COALESCE(f.lugar_direccion,'')),'áéíóúüñ','aeiouun'),translate(lower(:texto),'áéíóúüñ','aeiouun')) > 0)
-                ORDER BY lugar_nombre, f.subido_en DESC, f.id LIMIT 40 OFFSET :offset
-                """).param("usuario",usuario).param("texto",texto).param("offset",pagina * 40).query((r,n) -> new RecuerdoLugarDto(
+                AND (CAST(:despues AS uuid) IS NULL OR f.id > CAST(:despues AS uuid))
+                ORDER BY f.id LIMIT 40
+                """).param("usuario",usuario).param("texto",texto).param("despues",despues).query((r,n) -> new RecuerdoLugarDto(
                         r.getString("lugar_clave"),r.getString("lugar_nombre"),r.getString("lugar_direccion"),
                         r.getObject("origen_album",UUID.class),r.getString("origen_viaje"),foto(r))).list();
     }
@@ -117,17 +118,29 @@ public class AlbumRepository {
                 .param("usuario",usuario).param("solicitud",solicitud).param("viaje",viaje)
                 .param("entrada",json.writeValueAsString(entrada)).update();
     }
-    public List<LugarFotoDto> lugaresPropios(UUID usuario) {
-        return jdbc.sql("""
+    private static final String LUGARES_PROPIOS = """
                 SELECT DISTINCT ON (COALESCE(f.lugar_id_libre,act.lugar_id)) COALESCE(f.lugar_id_libre,act.lugar_id) AS id,
                     COALESCE(f.lugar_nombre_libre,act.lugar_nombre) AS nombre, f.lugar_direccion
                 FROM archivo_multimedia f JOIN album a ON a.id=f.album_id JOIN viaje v ON v.id=a.viaje_id
                 LEFT JOIN actividad act ON act.id=f.actividad_id
                 WHERE v.usuario_id=:usuario AND NOT v.eliminando_recuerdos AND NOT a.eliminando
                     AND f.estado='DISPONIBLE' AND COALESCE(f.lugar_id_libre,act.lugar_id) IS NOT NULL
-                ORDER BY COALESCE(f.lugar_id_libre,act.lugar_id), f.subido_en DESC, f.id
-                """).param("usuario",usuario).query((r,n) -> new LugarFotoDto(r.getString("nombre"),
-                    r.getString("lugar_direccion"),r.getString("id"))).list();
+                    AND COALESCE(f.lugar_nombre_libre,act.lugar_nombre) IS NOT NULL
+                """;
+    private static final String ORDEN_LUGARES = " ORDER BY COALESCE(f.lugar_id_libre,act.lugar_id), f.subido_en DESC, f.id ";
+    public List<LugarFotoDto> lugaresPropios(UUID usuario, String texto, String despues) {
+        return jdbc.sql(LUGARES_PROPIOS + """
+                AND (CAST(:despues AS text) IS NULL OR COALESCE(f.lugar_id_libre,act.lugar_id)>:despues)
+                AND strpos(translate(lower(COALESCE(f.lugar_nombre_libre,act.lugar_nombre)||' '||COALESCE(f.lugar_direccion,'')),
+                        'áéíóúüñ','aeiouun'),translate(lower(:texto),'áéíóúüñ','aeiouun'))>0
+                """ + ORDEN_LUGARES + " LIMIT 30")
+                .param("usuario",usuario).param("texto",texto).param("despues",despues)
+                .query((r,n) -> new LugarFotoDto(r.getString("nombre"),r.getString("lugar_direccion"),r.getString("id"))).list();
+    }
+    public Optional<LugarFotoDto> lugarPropio(UUID usuario, String id) {
+        return jdbc.sql(LUGARES_PROPIOS + " AND COALESCE(f.lugar_id_libre,act.lugar_id)=:id" + ORDEN_LUGARES + " LIMIT 1")
+                .param("usuario",usuario).param("id",id)
+                .query((r,n) -> new LugarFotoDto(r.getString("nombre"),r.getString("lugar_direccion"),r.getString("id"))).optional();
     }
 
     public void bloquearCuenta(UUID usuario) {

@@ -41,11 +41,14 @@ public class AlbumService {
         });
     }
 
-    public List<RecuerdoLugarDto> recuerdosPorLugar(UUID usuario, String texto, int pagina) {
-        if (texto.length()>200 || pagina<0 || pagina>100000) throw new IllegalArgumentException("La búsqueda o página no es válida.");
-        return albumes.recuerdosPorLugar(usuario,texto.strip(),pagina);
+    public List<RecuerdoLugarDto> recuerdosPorLugar(UUID usuario, String texto, UUID despues) {
+        if (texto.length()>200) throw new IllegalArgumentException("La búsqueda o página no es válida.");
+        return albumes.recuerdosPorLugar(usuario,texto.strip(),despues);
     }
-    public List<LugarFotoDto> lugaresPropios(UUID usuario) { return albumes.lugaresPropios(usuario); }
+    public List<LugarFotoDto> lugaresPropios(UUID usuario, String texto, String despues) {
+        if (texto.length()>200 || despues != null && despues.length()>2048) throw new IllegalArgumentException("La búsqueda de lugares no es válida.");
+        return albumes.lugaresPropios(usuario,texto.strip(),despues);
+    }
 
     public List<AlbumDto> listar(UUID usuario) { return albumes.listar(usuario); }
     private AlbumDto album(UUID usuario, UUID id) {
@@ -133,7 +136,7 @@ public class AlbumService {
                 throw new ResponseStatusException(HttpStatus.CONFLICT,"El lugar ha cambiado en otra sesión. Cierra y actualiza el álbum antes de continuar.");
             LugarFotoDto elegido = lugar;
             if (lugar != null && lugar.id() != null) {
-                elegido = albumes.lugaresPropios(usuario).stream().filter(l -> l.id().equals(lugar.id())).findFirst()
+                elegido = albumes.lugarPropio(usuario,lugar.id())
                         .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT,"Este lugar ya no está disponible. Actualiza el álbum."));
             }
             if (!albumes.cambiarLugar(usuario,id,elegido))

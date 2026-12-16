@@ -199,7 +199,7 @@ function AplicacionPrivada() {
           setEdicionViaje({ usuarioId: usuario.id, viaje }); navegar('crear')
         }} />}
         {pantalla === 'recuerdos' && usuario && <MisRecuerdos key={usuario.id + ':' + (albumInicial?.usuarioId === usuario.id ? albumInicial.viajeId : 'todos')}
-          viajeInicialId={albumInicial?.usuarioId === usuario.id ? albumInicial.viajeId : undefined} onVerViajes={() => navegar('viajes')} />}
+          usuarioId={usuario.id} viajeInicialId={albumInicial?.usuarioId === usuario.id ? albumInicial.viajeId : undefined} onVerViajes={() => navegar('viajes')} />}
       </Suspense></PantallaProtegida></main>
       <PiePagina onPlanes={() => navegar('planes')} />
     </>

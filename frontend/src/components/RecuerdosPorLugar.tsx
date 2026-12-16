@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { Aviso } from './Aviso'
+import { useEffect, useRef, useState } from 'react'
 import { listarRecuerdosLugar, urlMiniatura } from '../recuerdos'
 import type { RecuerdoLugar } from '../recuerdos'
 
@@ -12,51 +13,86 @@ export function RecuerdosPorLugar({ onAlbum, activo = true }: { onAlbum: (id: st
   const [recuerdos, setRecuerdos] = useState<RecuerdoLugar[]>([])
   const [cargando, setCargando] = useState(false)
   const [error, setError] = useState('')
-  const [consulta, setConsulta] = useState(0)
   const [busqueda, setBusqueda] = useState('')
-  const [texto, setTexto] = useState('')
-  const [pagina, setPagina] = useState(0)
+  const [solicitud, setSolicitud] = useState<{ texto: string; cursor?: string; revision: number }>({ texto: '', revision: 0 })
   const [hayMas, setHayMas] = useState(false)
+  const ventana = useRef(0)
+  const ultimaSolicitud = useRef<typeof solicitud | null>(null)
+  const posicion = useRef<{ y: number; fotoId: string } | null>(null)
+  const tarjetas = useRef(new Map<string, HTMLButtonElement>())
   useEffect(() => {
-    if (activo) { setPagina(0); setRecuerdos([]); setConsulta(v => v + 1) }
-  }, [activo])
-  useEffect(() => {
-    if (busqueda.trim() === texto) return
-    const temporizador = window.setTimeout(() => { setTexto(busqueda.trim()); setPagina(0); setRecuerdos([]) },300)
+    if (busqueda.trim() === solicitud.texto) return
+    const temporizador = window.setTimeout(() => {
+      ventana.current = 0; posicion.current = null; setRecuerdos([])
+      setSolicitud(actual => ({ texto: busqueda.trim(), revision: actual.revision + 1 }))
+    },300)
     return () => window.clearTimeout(temporizador)
-  }, [busqueda,texto])
+  }, [busqueda,solicitud.texto])
   useEffect(() => {
     if (!activo) return
     const control = new AbortController()
-    setCargando(true); setError('')
-    listarRecuerdosLugar(control.signal,texto,pagina).then(datos => {
-      if (control.signal.aborted) return
-      setHayMas(datos.length === 40)
-      setRecuerdos(actual => pagina === 0 ? datos : [...actual,...datos.filter(d => !actual.some(r => r.foto.id === d.foto.id))])
-    }).catch(e => { if (!control.signal.aborted) setError(e instanceof Error ? e.message : 'No se pudieron cargar los recuerdos.') })
-      .finally(() => { if (!control.signal.aborted) setCargando(false) })
+    const nueva = ultimaSolicitud.current !== solicitud
+    ultimaSolicitud.current = solicitud
+    const ampliar = nueva && solicitud.cursor !== undefined
+    const objetivo = ampliar ? 40 : Math.max(40,ventana.current)
+    async function cargar() {
+      setCargando(true); setError('')
+      try {
+        const datos: RecuerdoLugar[] = []
+        let cursor = ampliar ? solicitud.cursor : undefined
+        let quedan = false
+        do {
+          const pagina = await listarRecuerdosLugar(control.signal,solicitud.texto,cursor)
+          if (control.signal.aborted) return
+          datos.push(...pagina); quedan = pagina.length === 40
+          cursor = pagina.at(-1)?.foto.id
+        } while (quedan && datos.length < objetivo)
+        setHayMas(quedan)
+        setRecuerdos(actual => {
+          const completos = ampliar ? [...actual,...datos.filter(d => !actual.some(r => r.foto.id === d.foto.id))] : datos
+          ventana.current = completos.length
+          return completos
+        })
+        if (!nueva && posicion.current) requestAnimationFrame(() => {
+          if (control.signal.aborted || !posicion.current) return
+          tarjetas.current.get(posicion.current.fotoId)?.focus({ preventScroll: true })
+          window.scrollTo(0,posicion.current.y)
+        })
+      } catch (e) { if (!control.signal.aborted) setError(e instanceof Error ? e.message : 'No se pudieron cargar los recuerdos.') }
+      finally { if (!control.signal.aborted) setCargando(false) }
+    }
+    void cargar()
     return () => control.abort()
-  }, [consulta,texto,pagina,activo])
+  }, [solicitud,activo])
+  function abrir(recuerdo: RecuerdoLugar) {
+    posicion.current = { y: window.scrollY, fotoId: recuerdo.foto.id }
+    onAlbum(recuerdo.albumId,recuerdo.foto.id)
+  }
   const grupos = new Map<string, RecuerdoLugar[]>()
   for (const recuerdo of recuerdos) {
     const grupo = grupos.get(recuerdo.lugarId) ?? []
     grupo.push(recuerdo); grupos.set(recuerdo.lugarId, grupo)
   }
   return <section aria-label="Recuerdos por lugar">
-    <label className="recuerdos-busqueda">Buscar lugar<input type="search" value={busqueda} onChange={e => setBusqueda(e.target.value)} /></label>
-    <button className="boton" disabled={cargando} onClick={() => { setPagina(0); setRecuerdos([]); setConsulta(v => v + 1) }}>Actualizar lugares</button>
-    {error && <p role="alert">{error}</p>}
+    <label className="recuerdos-busqueda">Buscar lugar<input type="search" maxLength={200} value={busqueda} onChange={e => setBusqueda(e.target.value)} /></label>
+    <button className="boton" disabled={cargando} onClick={() => {
+      ventana.current = 0; setRecuerdos([]); setSolicitud(actual => ({ texto: actual.texto, revision: actual.revision + 1 }))
+    }}>Actualizar lugares</button>
+    {error && <Aviso tipo="error">{error}</Aviso>}
     {cargando && <p role="status">Cargando recuerdos por lugar…</p>}
-    {!cargando && !error && grupos.size === 0 && <p>{texto ? 'No hay lugares que coincidan con la búsqueda.' : 'Todavía no tienes fotos asociadas a lugares. Puedes añadirles un lugar desde su álbum.'}</p>}
+    {!cargando && !error && grupos.size === 0 && <p>{solicitud.texto ? 'No hay lugares que coincidan con la búsqueda.' : 'Todavía no tienes fotos asociadas a lugares. Puedes añadirles un lugar desde su álbum.'}</p>}
     {Array.from(grupos, ([id, fotos]) => <section key={id}><h2>{fotos[0].nombre}</h2><p>{fotos[0].direccion}</p>
       <ul className="recuerdos-galeria">{fotos.map(r => <li key={r.foto.id}>
-        <button className="foto-miniatura" onClick={() => onAlbum(r.albumId,r.foto.id)} aria-label={'Abrir foto '+r.foto.nombre+' de '+r.viajeTitulo}>
-          <Miniatura key={r.foto.id+':'+consulta} recuerdo={r} revision={consulta} /><span>{r.foto.nombre}</span>
+        <button className="foto-miniatura" ref={elemento => { if (elemento) tarjetas.current.set(r.foto.id,elemento); else tarjetas.current.delete(r.foto.id) }}
+          onClick={() => abrir(r)} aria-label={'Abrir foto '+r.foto.nombre+' de '+r.viajeTitulo}>
+          <Miniatura key={r.foto.id+':'+solicitud.revision} recuerdo={r} revision={solicitud.revision} /><span>{r.foto.nombre}</span>
         </button>
         <p>Viaje: {r.viajeTitulo}</p>
-        <button className="boton" onClick={() => onAlbum(r.albumId,r.foto.id)}>Abrir álbum de origen</button>
+        <button className="boton" onClick={() => abrir(r)}>Abrir álbum de origen</button>
       </li>)}</ul></section>)}
-    {hayMas && <button className="boton" disabled={cargando} onClick={() => error ? setConsulta(v => v + 1) : setPagina(v => v + 1)}>{error ? 'Reintentar página' : 'Cargar más fotos'}</button>}
+    {hayMas && <button className="boton" disabled={cargando} onClick={() => setSolicitud(actual => error
+      ? { ...actual, revision: actual.revision + 1 }
+      : { ...actual, cursor: recuerdos.at(-1)?.foto.id, revision: actual.revision + 1 })}>{error ? 'Reintentar página' : 'Cargar más fotos'}</button>}
     <p>Las fotos sin lugar siguen disponibles en sus álbumes.</p>
   </section>
 }

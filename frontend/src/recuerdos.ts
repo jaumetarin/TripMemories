@@ -79,9 +79,12 @@ export async function descargarFoto(foto: Foto, signal: AbortSignal): Promise<vo
 }
 
 
-export async function cambiarLugarFoto(id: string, lugar: Foto['lugar'], signal: AbortSignal, revision = 0): Promise<Foto> {
+export type AccionLugar = { tipo: 'guardar'; lugar: NonNullable<Foto['lugar']> } | { tipo: 'quitar' }
+export async function cambiarLugarFoto(id: string, accion: AccionLugar, signal: AbortSignal, revision = 0): Promise<Foto> {
+  const lugar = accion.tipo === 'guardar' ? accion.lugar : null
+  if (accion.tipo === 'guardar' && !lugar) throw new Error('Selecciona de nuevo el lugar antes de guardar.')
   const datos = await leer(await peticionApi('/api/fotos/' + encodeURIComponent(id) + '/lugar', {
-    method: lugar ? 'PUT' : 'DELETE', signal: AbortSignal.any([signal, AbortSignal.timeout(20000)]),
+    method: accion.tipo === 'guardar' ? 'PUT' : 'DELETE', signal: AbortSignal.any([signal, AbortSignal.timeout(20000)]),
     headers: { ...(lugar ? { 'Content-Type': 'application/json' } : {}), 'X-Revision-Lugar': String(revision) },
     body: lugar ? JSON.stringify(lugar) : undefined,
   }))
@@ -92,24 +95,33 @@ export async function cambiarLugarFoto(id: string, lugar: Foto['lugar'], signal:
   return datos
 }
 
-export async function crearViajeExterno(entrada: { titulo: string; destino: string; fechaInicio: string | null; fechaFin: string | null }, signal: AbortSignal): Promise<Album> {
+const solicitudesExternas = new Map<string,string>()
+
+export async function crearViajeExterno(entrada: { titulo: string; destino: string; fechaInicio: string | null; fechaFin: string | null }, signal: AbortSignal, usuarioId: string): Promise<Album> {
   const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(entrada))))).map(b => b.toString(16).padStart(2,'0')).join('')
-  const clave = 'rute-creacion-externa-' + hash
-  const solicitud = sessionStorage.getItem(clave) ?? crypto.randomUUID()
-  sessionStorage.setItem(clave, solicitud)
+  const clave = 'rute-creacion-externa-' + usuarioId + ':' + hash
+  let solicitud = solicitudesExternas.get(clave)
+  if (!solicitud) {
+    try { solicitud = sessionStorage.getItem(clave) ?? undefined } catch { /* Se conserva en memoria cuando el almacenamiento está bloqueado. */ }
+    solicitud ??= crypto.randomUUID()
+    solicitudesExternas.set(clave,solicitud)
+    try { sessionStorage.setItem(clave,solicitud) } catch { /* La creación sigue disponible sin almacenamiento persistente. */ }
+  }
+  signal.throwIfAborted()
   const datos = await leer(await peticionApi('/api/albumes/externos', {
     method: 'POST', signal: AbortSignal.any([signal, AbortSignal.timeout(20000)]), headers: { 'Content-Type': 'application/json', 'Idempotency-Key': solicitud }, body: JSON.stringify(entrada),
   }))
   if (!esAlbum(datos) || datos.viajeTitulo !== entrada.titulo.trim() || datos.destino !== entrada.destino.trim()) throw new Error('No se pudo confirmar el viaje. Actualiza los álbumes antes de reintentar.')
-  sessionStorage.removeItem(clave)
+  solicitudesExternas.delete(clave)
+  try { sessionStorage.removeItem(clave) } catch { /* La respuesta ya está confirmada. */ }
   return datos
 }
 
 export interface RecuerdoLugar {
   lugarId: string; nombre: string; direccion: string | null; albumId: string; viajeTitulo: string; foto: Foto
 }
-export async function listarRecuerdosLugar(signal: AbortSignal, texto = '', pagina = 0): Promise<RecuerdoLugar[]> {
-  const datos = await leer(await peticionApi('/api/recuerdos/lugares?'+new URLSearchParams({ texto, pagina: String(pagina) }), { signal: AbortSignal.any([signal, AbortSignal.timeout(20000)]) }))
+export async function listarRecuerdosLugar(signal: AbortSignal, texto = '', despues?: string): Promise<RecuerdoLugar[]> {
+  const datos = await leer(await peticionApi('/api/recuerdos/lugares?'+new URLSearchParams({ texto, ...(despues ? { despues } : {}) }), { signal: AbortSignal.any([signal, AbortSignal.timeout(20000)]) }))
   if (!Array.isArray(datos) || !datos.every(d => objeto(d) && typeof d.lugarId === 'string'
     && typeof d.nombre === 'string' && (d.direccion === null || typeof d.direccion === 'string')
     && esId(d.albumId) && typeof d.viajeTitulo === 'string' && esFoto(d.foto)))
@@ -117,8 +129,8 @@ export async function listarRecuerdosLugar(signal: AbortSignal, texto = '', pagi
   return datos
 }
 
-export async function lugaresDeFotos(signal: AbortSignal): Promise<NonNullable<Foto['lugar']>[]> {
-  const datos = await leer(await peticionApi('/api/recuerdos/lugares/catalogo', { signal: AbortSignal.any([signal, AbortSignal.timeout(20000)]) }))
+export async function lugaresDeFotos(signal: AbortSignal, texto = '', despues?: string): Promise<NonNullable<Foto['lugar']>[]> {
+  const datos = await leer(await peticionApi('/api/recuerdos/lugares/catalogo?'+new URLSearchParams({ texto, ...(despues ? { despues } : {}) }), { signal: AbortSignal.any([signal, AbortSignal.timeout(20000)]) }))
   if (!Array.isArray(datos) || !datos.every(l => objeto(l) && typeof l.id === 'string' && typeof l.nombre === 'string'
     && (l.direccion === null || typeof l.direccion === 'string'))) throw new Error('No se pudieron consultar tus lugares.')
   return datos

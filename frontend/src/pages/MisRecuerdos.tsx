@@ -11,7 +11,7 @@ import { abrirAlbum, descargarFoto, eliminarAlbum, eliminarFoto, listarAlbumes, 
 import type { Album, ContenidoAlbum, Foto } from '../recuerdos'
 import './MisRecuerdos.css'
 
-type Props = { viajeInicialId?: string; onVerViajes: () => void }
+type Props = { usuarioId: string; viajeInicialId?: string; onVerViajes: () => void }
 function fecha(valor: string | null) { return valor ? valor.split('-').reverse().join('/') : 'Sin fechas' }
 function ImagenFoto({ foto, portada = false }: { foto: Foto | { id: string; nombre: string }; portada?: boolean }) {
   const [fallida, setFallida] = useState(false)
@@ -101,7 +101,7 @@ function ConfirmarEliminarAlbum({ album, ocupado, error, onCancelar, onConfirmar
       </button></div>
   </dialog>
 }
-export function MisRecuerdos({ viajeInicialId, onVerViajes }: Props) {
+export function MisRecuerdos({ usuarioId, viajeInicialId, onVerViajes }: Props) {
   const [desdeLugar, setDesdeLugar] = useState(false)
   const [porLugar, setPorLugar] = useState(false)
   const [busquedaViaje, setBusquedaViaje] = useState('')
@@ -232,7 +232,7 @@ export function MisRecuerdos({ viajeInicialId, onVerViajes }: Props) {
   const archivoExcesivo = !!archivo && !!contenido && archivo.size > contenido.limites.maxArchivoBytes
   if (creandoExterno) return <section className="mis-recuerdos">
     <h1 ref={titulo} tabIndex={-1}>Viaje externo</h1>
-    <ViajeExterno onCancelar={() => setCreandoExterno(false)} onCreado={album => {
+    <ViajeExterno usuarioId={usuarioId} onCancelar={() => setCreandoExterno(false)} onCreado={album => {
       setCreandoExterno(false); setAlbumes(actual => [album,...actual.filter(a => a.id !== album.id)]); void abrir(album.id)
     }} />
   </section>

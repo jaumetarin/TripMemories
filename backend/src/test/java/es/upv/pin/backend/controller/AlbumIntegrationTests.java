@@ -97,6 +97,26 @@ class AlbumIntegrationTests extends PostgresTest {
         assertTrue(listado.contains("\"externo\":true"));
     }
 
+    @Test void reutilizaNombreAntiguoLargoSinTruncarlo() throws Exception {
+        var primera = subir();
+        String nombre = "Museo " + "antiguo ".repeat(35);
+        UUID actividad = jdbc.sql("""
+                INSERT INTO actividad(itinerario_id,dia,orden,tipo,lugar_id,lugar_nombre)
+                SELECT id,current_date,1,'VISITA','legacy:largo',:nombre FROM itinerario WHERE viaje_id=:viaje
+                RETURNING id
+                """).param("nombre",nombre).param("viaje",viaje).query(UUID.class).single();
+        jdbc.sql("UPDATE archivo_multimedia SET actividad_id=:actividad WHERE id=:id")
+                .param("actividad",actividad).param("id",primera.id()).update();
+        var segunda = subir();
+        mvc.perform(put("/api/fotos/"+segunda.id()+"/lugar").header("X-Revision-Lugar",0).with(user(propietario)).with(csrf())
+                .contentType("application/json").content(json.writeValueAsString(new LugarFotoDto(null,null,"legacy:largo"))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.lugar.nombre").value(nombre.strip()));
+        assertEquals(nombre.strip(),albumes.fotoPropia(propietario.getId(),segunda.id()).orElseThrow().datos().lugar().nombre());
+        mvc.perform(put("/api/fotos/"+segunda.id()+"/lugar").header("X-Revision-Lugar",1).with(user(propietario)).with(csrf())
+                .contentType("application/json").content(json.writeValueAsString(new LugarFotoDto(nombre,"Calle 1"))))
+                .andExpect(status().isBadRequest());
+    }
+
     @Test void legadoSePuedeReutilizarYQuitarYRevisionEvitaSobrescritura() throws Exception {
         var foto = subir();
         var actividad = jdbc.sql("""
@@ -133,9 +153,21 @@ class AlbumIntegrationTests extends PostgresTest {
                     bytes_original,bytes_miniatura,ancho,alto,estado,lugar_id_libre,lugar_nombre_libre,lugar_direccion
                 FROM archivo_multimedia CROSS JOIN generate_series(1,44) WHERE id=:id
                 """).param("id",foto.id()).update();
-        assertEquals(40,albumes.recuerdosPorLugar(propietario.getId(),"Museo",0).size());
-        assertEquals(5,albumes.recuerdosPorLugar(propietario.getId(),"Museo",1).size());
-        assertTrue(albumes.recuerdosPorLugar(ajeno.getId(),"",0).isEmpty());
+        var pagina = albumes.recuerdosPorLugar(propietario.getId(),"Museo",null);
+        assertEquals(40,pagina.size());
+        assertEquals(5,albumes.recuerdosPorLugar(propietario.getId(),"Museo",pagina.getLast().foto().id()).size());
+        jdbc.sql("DELETE FROM archivo_multimedia WHERE id=:id").param("id",pagina.getFirst().foto().id()).update();
+        assertEquals(5,albumes.recuerdosPorLugar(propietario.getId(),"Museo",pagina.getLast().foto().id()).size());
+        assertNotEquals(jdbc.sql("SELECT clave_lugar_foto('A|B','C')").query(String.class).single(),
+                jdbc.sql("SELECT clave_lugar_foto('A','B|C')").query(String.class).single());
+        jdbc.sql("UPDATE archivo_multimedia SET lugar_id_libre=id::text WHERE album_id=:album").param("album",album).update();
+        var catalogo = albumes.lugaresPropios(propietario.getId(),"Museo",null);
+        assertEquals(30,catalogo.size());
+        assertEquals(14,albumes.lugaresPropios(propietario.getId(),"Museo",catalogo.getLast().id()).size());
+        assertTrue(albumes.lugarPropio(propietario.getId(),catalogo.getLast().id()).isPresent());
+        assertTrue(albumes.lugarPropio(ajeno.getId(),catalogo.getLast().id()).isEmpty());
+
+        assertTrue(albumes.recuerdosPorLugar(ajeno.getId(),"",null).isEmpty());
         String error = mvc.perform(post("/api/albumes/externos").with(user(propietario)).with(csrf())
                 .contentType("application/json").content(json.writeValueAsString(new ViajeExternoDto(" ","Roma",null,null))))
                 .andExpect(status().isBadRequest()).andReturn().getResponse().getContentAsString();
