@@ -10,6 +10,8 @@ import { useConfirmacion } from './components/useConfirmacion'
 import { Cabecera } from './components/Cabecera'
 import { PiePagina } from './components/PiePagina'
 import { PantallaProtegida } from './components/PantallaProtegida'
+import { consultarSuscripcion } from './suscripciones'
+import type { EstadoSuscripcion } from './suscripciones'
 
 const MiPerfil = lazy(() => import('./pages/MiPerfil').then(modulo => ({ default: modulo.MiPerfil })))
 const Planes = lazy(() => import('./pages/Planes').then(modulo => ({ default: modulo.Planes })))
@@ -34,6 +36,8 @@ function AplicacionPrivada() {
   const [modoCuenta, setModoCuenta] = useState<ModoCuenta>(vieneDeVerificacion ? 'verificar' : 'login')
   const [tokenVerificacion, setTokenVerificacion] = useState(tokenInicial)
   const [usuario, setUsuario] = useState<UsuarioCuenta | null>(null)
+  const [estadoSuscripcion, setEstadoSuscripcion] = useState<{ usuarioId: string; estado: EstadoSuscripcion | null } | null>(null)
+  const suscripcion = usuario && estadoSuscripcion?.usuarioId === usuario.id ? estadoSuscripcion.estado : null
   const [edicionViaje, setEdicionViaje] = useState<{ usuarioId: string; viaje: ViajeGuardado } | null>(null)
   const [albumInicial, setAlbumInicial] = useState<{ usuarioId: string; viajeId: string } | null>(null)
   const [comprobandoSesion, setComprobandoSesion] = useState(true)
@@ -52,6 +56,16 @@ function AplicacionPrivada() {
     return () => window.removeEventListener('rute-edicion-pendiente', actualizar)
   }, [])
   useEffect(() => { usuarioActual.current = usuario }, [usuario])
+  useEffect(() => {
+    if (!usuario) return
+    const control = new AbortController()
+    consultarSuscripcion(control.signal).then(estado => {
+      if (!control.signal.aborted) setEstadoSuscripcion({ usuarioId: usuario.id, estado })
+    }).catch(() => {
+      if (!control.signal.aborted) setEstadoSuscripcion(null)
+    })
+    return () => control.abort()
+  }, [usuario])
 
   const perderSesion = useCallback(() => {
     versionSesion.current++
@@ -60,6 +74,7 @@ function AplicacionPrivada() {
     const teniaUsuario = usuarioActual.current !== null
     usuarioActual.current = null
     setUsuario(null)
+    setEstadoSuscripcion(null)
     setEdicionViaje(null)
     setComprobandoSesion(false)
     if (!teniaUsuario) return
@@ -148,7 +163,7 @@ function AplicacionPrivada() {
       await cerrarSesion()
       versionSesion.current++
       usuarioActual.current = null
-      setUsuario(null); setEdicionViaje(null); setPantalla('inicio'); setModoCuenta('login'); setMensajeSesion('Has cerrado sesión.')
+      setUsuario(null); setEstadoSuscripcion(null); setEdicionViaje(null); setPantalla('inicio'); setModoCuenta('login'); setMensajeSesion('Has cerrado sesión.')
       const canal = new BroadcastChannel('rute-sesion'); canal.postMessage('cerrada'); canal.close()
     } catch { setMensajeSesion('No hemos podido cerrar la sesión en el servidor. Vuelve a intentarlo.') }
     finally { cierreEnCurso.current = false; setCerrando(false) }
@@ -178,7 +193,7 @@ function AplicacionPrivada() {
           onViajes={() => { void navegar('viajes') }}
           onRecuerdos={() => { void navegar('recuerdos', () => setAlbumInicial(null)) }}
           onPlanes={() => { void navegar('planes') }} />}
-        {pantalla === 'planes' && <Planes key={usuario?.id ?? 'visitante'} usuarioId={usuario?.id} onEntrar={() => { destinoPendiente.current = 'planes'; setModoCuenta('login'); setPantalla('cuenta') }} />}
+        {pantalla === 'planes' && <Planes key={usuario?.id ?? 'visitante'} usuarioId={usuario?.id} suscripcion={suscripcion} onEntrar={() => { destinoPendiente.current = 'planes'; setModoCuenta('login'); setPantalla('cuenta') }} />}
         {pantalla === 'inicio' && (
           <Home
             onCrearItinerario={crearItinerario}
