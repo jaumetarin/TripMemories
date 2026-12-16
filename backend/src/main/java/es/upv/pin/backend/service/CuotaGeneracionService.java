@@ -36,7 +36,7 @@ public class CuotaGeneracionService {
             if (!reservar && Boolean.FALSE.equals(jdbc.queryForObject(
                     "SELECT EXISTS(SELECT 1 FROM consumo_generacion WHERE usuario_id=?)", Boolean.class, usuario))) {
                 return new Estado(plan.generacionesHora(), plan.generacionesHora(), ahora.plusSeconds(3600),
-                        plan.generacionesMes(), plan.generacionesMes(), reinicioMes);
+                        plan.generacionesMes(), plan.generacionesMes(), reinicioMes, plan);
             }
             jdbc.update("INSERT INTO consumo_generacion(usuario_id, mes) VALUES (?, ?) ON CONFLICT DO NOTHING",
                     usuario, mes);
@@ -52,8 +52,8 @@ public class CuotaGeneracionService {
             Instant reinicio = hora == 0 ? ahora.plusSeconds(3600)
                     : recientes.get(Math.max(0, hora - plan.generacionesHora())).plusSeconds(3600);
             if (reservar) {
-                if (mensual >= plan.generacionesMes()) throw limite("mensual", ahora, reinicioMes);
-                if (hora >= plan.generacionesHora()) throw limite("por hora", ahora, reinicio);
+                if (mensual >= plan.generacionesMes()) throw limite("mensual", ahora, reinicioMes, plan);
+                if (hora >= plan.generacionesHora()) throw limite("por hora", ahora, reinicio, plan);
                 jdbc.update("INSERT INTO generacion_reciente(usuario_id, instante) VALUES (?, ?)",
                         usuario, java.sql.Timestamp.from(ahora));
                 if (hora == 0) reinicio = ahora.plusSeconds(3600);
@@ -61,14 +61,20 @@ public class CuotaGeneracionService {
             }
             jdbc.update("UPDATE consumo_generacion SET mes=?, usadas_mes=? WHERE usuario_id=?", mes, mensual, usuario);
             return new Estado(plan.generacionesHora(), Math.max(0, plan.generacionesHora()-hora), reinicio,
-                    plan.generacionesMes(), Math.max(0, plan.generacionesMes()-mensual), reinicioMes);
+                    plan.generacionesMes(), Math.max(0, plan.generacionesMes()-mensual), reinicioMes, plan);
         });
     }
-    private static ControlGeneracionException limite(String periodo, Instant ahora, Instant reinicio) {
+    private static ControlGeneracionException limite(String periodo, Instant ahora, Instant reinicio, Plan plan) {
         return new ControlGeneracionException(HttpStatus.TOO_MANY_REQUESTS,
                 "Has alcanzado el límite " + periodo + " de generaciones de tu cuenta.",
-                Math.max(1, Duration.between(ahora, reinicio).toSeconds() + 1));
+                Math.max(1, Duration.between(ahora, reinicio).toSeconds() + 1), plan);
     }
     private record Datos(LocalDate mes, int mensual) {}
-    public record Estado(int limite, int restantes, Instant reinicio, int limiteMensual, int restantesMensuales, Instant reinicioMensual) {}
+    public record Estado(int limite, int restantes, Instant reinicio, int limiteMensual, int restantesMensuales,
+            Instant reinicioMensual, Plan plan) {
+        public Estado(int limite, int restantes, Instant reinicio, int limiteMensual, int restantesMensuales,
+                Instant reinicioMensual) {
+            this(limite, restantes, reinicio, limiteMensual, restantesMensuales, reinicioMensual, null);
+        }
+    }
 }

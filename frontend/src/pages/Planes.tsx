@@ -2,6 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import { Aviso } from '../components/Aviso'
 import { Icon } from '../assets/Icon'
 import { peticionApi } from '../sesion'
+import { abrirStripe, formatearFechaSuscripcion } from '../suscripciones'
+import { BotonPortalSuscripcion } from '../components/BotonPortalSuscripcion'
+import type { EstadoSuscripcion } from '../suscripciones'
 import './Planes.css'
 
 type NombrePlan = 'FREE' | 'PREMIUM'
@@ -24,7 +27,7 @@ async function leer(ruta: string, plan?: NombrePlan): Promise<unknown> {
   return datos
 }
 
-export function Planes({ usuarioId, onEntrar }: { usuarioId?: string; onEntrar: () => void }) {
+export function Planes({ usuarioId, suscripcion = null, onEntrar }: { usuarioId?: string; suscripcion?: EstadoSuscripcion | null; onEntrar: () => void }) {
   const [oferta, setOferta] = useState<Plan[]>([])
   const [actual, setActual] = useState<PlanActual | null>(null)
   const [error, setError] = useState('')
@@ -32,7 +35,15 @@ export function Planes({ usuarioId, onEntrar }: { usuarioId?: string; onEntrar: 
   const [cambiando, setCambiando] = useState(false)
   const [intento, setIntento] = useState(0)
   const [cargando, setCargando] = useState(true)
+  const pagosHabilitados = suscripcion?.pagosHabilitados === true
+  const demo = !pagosHabilitados && actual?.demoHabilitada
+  const fechaFin = formatearFechaSuscripcion(suscripcion?.finPeriodoActual ?? null)
   const errores = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const alVolver = () => setCambiando(false)
+    window.addEventListener('pageshow', alVolver)
+    return () => window.removeEventListener('pageshow', alVolver)
+  }, [])
   useEffect(() => { if (error && !cambiando && !cargando) errores.current?.focus() }, [error, cambiando, cargando])
   const version = useRef(0)
   useEffect(() => {
@@ -62,6 +73,17 @@ export function Planes({ usuarioId, onEntrar }: { usuarioId?: string; onEntrar: 
       try { const respuesta = await leer('/api/planes/actual'); if (cambio === version.current && esPlanActual(respuesta)) { setActual(respuesta); if (respuesta.plan === plan) { setError(''); setMensaje(`Plan ${plan === 'FREE' ? 'Free' : 'Premium'} activado en modo demostración.`) } } } catch { /* Mantener el estado desconocido. */ }
     } finally { if (cambio === version.current) setCambiando(false) }
   }
+  async function contratar() {
+    if (cargando || cambiando) return
+    setCambiando(true)
+    setError('')
+    try {
+      await abrirStripe('checkout')
+    } catch (fallo) {
+      setError(fallo instanceof Error ? fallo.message : 'No se ha podido iniciar la contratación.')
+      setCambiando(false)
+    }
+  }
   return <section className="planes" aria-labelledby="planes-titulo" aria-busy={cargando || cambiando}>
     <header className="planes-encabezado">
       <p className="planes-antetitulo">A TU MANERA</p>
@@ -71,6 +93,10 @@ export function Planes({ usuarioId, onEntrar }: { usuarioId?: string; onEntrar: 
     {error && <Aviso tipo="error" ref={errores}>{error}<button className="boton" type="button" disabled={cambiando || cargando} onClick={() => { version.current++; setCargando(true); setError(''); setMensaje(''); setIntento(i => i + 1) }}>Reintentar consulta</button></Aviso>}
     {mensaje && <Aviso tipo="confirmacion" onCerrar={() => setMensaje('')}>{mensaje}</Aviso>}
     {cargando && <p className="planes-carga" role="status">Consultando los planes…</p>}
+    {suscripcion?.cancelaAlFinPeriodo === true && <Aviso tipo="informacion">
+      {fechaFin ? `Tu plan Premium termina el ${fechaFin}.` : 'Tu plan Premium se cancelará al final del período actual.'}
+    </Aviso>}
+    {suscripcion?.tienePortal === true && suscripcion.enPeriodoGracia !== true && <BotonPortalSuscripcion />}
     <div className="planes-tarjetas">{oferta.map(p => <article className={`plan-tarjeta${p.plan === 'PREMIUM' ? ' plan-destacado' : ''}`} key={p.plan} aria-labelledby={`plan-${p.plan}`}>
       <div className="plan-etiquetas"><span className="plan-etiqueta">{p.plan === 'FREE' ? 'Para empezar a explorar' : 'Para seguir descubriendo'}</span>
         {actual?.plan === p.plan && <span className="plan-actual">Tu plan actual</span>}</div>
@@ -84,14 +110,15 @@ export function Planes({ usuarioId, onEntrar }: { usuarioId?: string; onEntrar: 
       </ul>
       <div className="plan-accion">
         {actual?.plan === p.plan ? <p className="plan-en-uso"><Icon name="usuario" /> Este es tu plan</p>
-          : actual?.demoHabilitada ? <button className={`boton ${p.plan === 'PREMIUM' ? 'boton-acento' : 'boton-secundario'}`} type="button" disabled={cambiando || cargando} onClick={() => void cambiar(p.plan)}>{cambiando ? 'Actualizando…' : `Probar ${p.plan === 'FREE' ? 'Free' : 'Premium'} en demo`}<Icon name="flecha" /></button>
+          : pagosHabilitados && actual?.plan === 'FREE' && p.plan === 'PREMIUM' ? <button className="boton boton-acento" type="button" disabled={cambiando || cargando} onClick={() => void contratar()}>{cambiando ? 'Abriendo Stripe…' : 'Contratar Premium'} <Icon name="flecha" /></button>
+          : demo ? <button className={`boton ${p.plan === 'PREMIUM' ? 'boton-acento' : 'boton-secundario'}`} type="button" disabled={cambiando || cargando} onClick={() => void cambiar(p.plan)}>{cambiando ? 'Actualizando…' : `Probar ${p.plan === 'FREE' ? 'Free' : 'Premium'} en demo`}<Icon name="flecha" /></button>
           : !usuarioId ? <button className="boton boton-secundario" type="button" onClick={onEntrar}>Iniciar sesión <Icon name="flecha" /></button>
-          : <p className="plan-no-disponible">{actual ? 'Contratación próximamente' : 'Consulta tu plan para ver las opciones disponibles.'}</p>}
+          : (!pagosHabilitados || !actual) && <p className="plan-no-disponible">{actual ? 'Contratación próximamente' : 'Consulta tu plan para ver las opciones disponibles.'}</p>}
       </div>
     </article>)}</div>
     {oferta.length > 0 && <footer className="planes-notas">
       <p>Los límites se aplican a tu cuenta.</p>
-      <p>{actual?.demoHabilitada ? 'Puedes probar el cambio de plan en modo demostración. No se realizan cobros ni se contratan suscripciones.' : 'La compra de Premium aún no está disponible. No se realizan cobros desde esta pantalla.'}</p>
+      {!pagosHabilitados && <p>{demo ? 'Puedes probar el cambio de plan en modo demostración. No se realizan cobros ni se contratan suscripciones.' : 'La compra de Premium aún no está disponible. No se realizan cobros desde esta pantalla.'}</p>}
       {!usuarioId && <p>Inicia sesión para consultar tu plan actual.</p>}
     </footer>}
   </section>
