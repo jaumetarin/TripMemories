@@ -45,3 +45,7 @@
 }
 
 .ruta-carrusel-controles button:disabled { opacity: .4; cursor: default; }
+
+@media (pointer: coarse) {
+ .ruta-carrusel-controles > button { width: 44px; height: 44px; }
+}

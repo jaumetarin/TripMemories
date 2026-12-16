@@ -72,3 +72,8 @@
  .lugares-buscador > div { flex-direction: column; }
  .lugares-mapa .mapa-itinerario-lienzo { height: 380px; }
 }
+
+@media (pointer: coarse) {
+ .lugar-prioridad select, .lugares-pestanas button, .lugares-filtros button,
+ .lugar-enlaces button, .lugares-mapa > button { min-height: 44px; }
+}

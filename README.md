@@ -2026,3 +2026,14 @@ y comprueba privacidad del JSON, versiones, caducidad, renovación, revocación,
 permisos, CSRF, correo verificado y creaciones concurrentes. El navegador cubre
 la gestión y cancelación, fallos sin éxito falso, lectura anónima, mapa y cambio
 de día, retirada del contenido y rechazo del enlace en otra ventana.
+
+## UT50–UT51: adaptación móvil y navegación por teclado
+
+Las comprobaciones de accesibilidad completan los recorridos de configuración,
+itinerario, cuenta, recuerdos y suscripciones. Las sugerencias de destino y
+alojamiento mantienen visible la opción activa al usar las flechas, y el carrusel
+permite alcanzar las actividades con teclado sin dejar el foco fuera de vista.
+
+Los criterios, comandos de prueba y el recorrido de aceptación en dispositivo real
+se describen en [UT50 y UT51](docs/ut50-ut51-accesibilidad.md). Las pruebas de
+navegador simulan las API: no acreditan el checkout externo ni Safari/iOS.
