@@ -97,6 +97,24 @@ class AlbumIntegrationTests extends PostgresTest {
         assertTrue(listado.contains("\"externo\":true"));
     }
 
+    @Test void misViajesUsaLaFotoDisponibleMasRecienteDelAlbumPropio() throws Exception {
+        mvc.perform(get("/api/viajes").with(user(propietario)))
+                .andExpect(jsonPath("$[0].portadaId").isEmpty());
+        var primera = subir();
+        var ultima = subir();
+        mvc.perform(get("/api/viajes").with(user(propietario))).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].portadaId").value(ultima.id().toString()));
+        mvc.perform(get("/api/viajes").with(user(ajeno))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(get("/api/fotos/" + ultima.id() + "/miniatura").with(user(ajeno)))
+                .andExpect(status().isNotFound());
+
+        mvc.perform(delete("/api/fotos/" + ultima.id()).with(user(propietario)).with(csrf()))
+                .andExpect(status().isNoContent());
+        mvc.perform(get("/api/viajes").with(user(propietario)))
+                .andExpect(jsonPath("$[0].portadaId").value(primera.id().toString()));
+    }
+
     @Test void reutilizaNombreAntiguoLargoSinTruncarlo() throws Exception {
         var primera = subir();
         String nombre = "Museo " + "antiguo ".repeat(35);
@@ -544,6 +562,8 @@ class AlbumIntegrationTests extends PostgresTest {
         mvc.perform(get("/api/albumes/"+album).with(user(propietario))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.album.eliminando").value(true)).andExpect(jsonPath("$.fotos.length()").value(0))
                 .andExpect(jsonPath("$.album.portadaId").isEmpty());
+        mvc.perform(get("/api/viajes").with(user(propietario)))
+                .andExpect(jsonPath("$[0].portadaId").isEmpty());
         assertTrue(albumes.bytesUsados(propietario.getId())>0);
         subir(album,imagen).andExpect(status().isConflict());
         for (String ruta : List.of("contenido","miniatura","descargar"))

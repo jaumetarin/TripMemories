@@ -250,6 +250,30 @@ for (const nuevo of [false, true, 'app']) test(`configuración ${nuevo==='app' ?
 })
 
 
+test('mis viajes: usa la miniatura del álbum y recurre a la imagen del destino o al pájaro', async ({ page }) => {
+  const portada = '44444444-4444-4444-8444-444444444444'
+  const portadaAusente = '55555555-5555-4555-8555-555555555555'
+  await page.route(`**/api/fotos/${portada}/miniatura`, route =>
+    route.fulfill({ path: 'public/brand/bird.png', contentType: 'image/png' }))
+  await page.route(`**/api/fotos/${portadaAusente}/miniatura`, route => route.fulfill({ status: 404 }))
+  await page.route('**/api/viajes', route => route.fulfill({ json: [
+    { ...summary, titulo: 'Madrid con fotos', destino: 'Madrid', portadaId: portada },
+    { ...summary, id: proposalId, portadaId: portadaAusente },
+    { ...summary, id: portada, titulo: 'Barcelona sin fotos', destino: 'Barcelona', portadaId: null },
+  ] }))
+
+  await open(page, 'viajes')
+  const privada = page.getByRole('img', { name: 'Foto del álbum de Madrid' })
+  await expect(privada).toHaveAttribute('src', `/api/fotos/${portada}/miniatura`)
+  await expect.poll(() => privada.evaluate(img => img.naturalWidth)).toBeGreaterThan(0)
+  const predeterminada = page.getByRole('img', { name: 'Vista de Valencia' })
+  await predeterminada.scrollIntoViewIfNeeded()
+  await expect.poll(() => predeterminada.evaluate(img => img.naturalWidth)).toBeGreaterThan(0)
+  await expect(predeterminada).toHaveAttribute('src', /valencia-1280\.webp$/)
+  await expect(page.locator('.coleccion-sin-foto').filter({ hasText: 'Barcelona' }).locator('img'))
+    .toHaveAttribute('src', '/brand/bird.png')
+})
+
 test('álbumes: portadas predeterminadas ligeras y miniaturas privadas intactas', async ({page}) => {
   const privatePhoto='44444444-4444-4444-8444-444444444444'
   await page.route(`**/api/fotos/${privatePhoto}/miniatura`,route=>route.fulfill({path:'public/brand/bird.png',contentType:'image/png'}))
