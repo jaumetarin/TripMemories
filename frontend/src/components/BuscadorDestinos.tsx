@@ -79,6 +79,11 @@ export function BuscadorDestinos({ seleccionado, onSeleccionar }: Props) {
     input.current?.focus()
   }
 
+  useEffect(() => {
+    if (!mostrarLista || indiceActivo < 0) return
+    document.getElementById(`${id}-opcion-${indiceActivo}`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [mostrarLista, indiceActivo, id])
+
   function manejarTeclado(evento: KeyboardEvent<HTMLInputElement>) {
     if (evento.nativeEvent.isComposing) return
     if (evento.key === 'Escape') {
@@ -101,7 +106,7 @@ export function BuscadorDestinos({ seleccionado, onSeleccionar }: Props) {
   else if (puedeBuscar && !actual?.terminada) mensaje = 'Buscando destinos…'
   else if (puedeBuscar && actual?.error) mensaje = actual.error
   else if (puedeBuscar && destinos.length === 0) mensaje = 'No encontramos ciudades. Prueba con otro nombre.'
-  else if (destinos.length > 0) mensaje = `${destinos.length} sugerencias. Selecciona una ciudad de la lista.`
+  else if (destinos.length > 0) mensaje = `${destinos.length} sugerencias. Usa las flechas arriba y abajo y pulsa Intro para seleccionar; Escape cierra la lista.`
 
   return (
     <div className="buscador-destinos" onBlur={evento => {

@@ -7,3 +7,7 @@
 .rute-aviso-cerrar:hover { background: #10120d0b; }
 .contenido-inicio > .rute-aviso, .contenido-acceso > .rute-aviso { max-width: 1120px; margin: 20px auto; }
 @media (max-width: 760px) { .contenido-inicio > .rute-aviso, .contenido-acceso > .rute-aviso { margin-inline: 22px; } .rute-aviso { padding: 12px 14px; } }
+
+@media (pointer: coarse) {
+ .rute-aviso-cerrar { min-width: 44px; min-height: 44px; margin-block: -6px; }
+}

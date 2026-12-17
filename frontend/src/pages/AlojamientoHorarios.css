@@ -33,3 +33,8 @@
   .alojamiento-horas p { font-size: .7rem; }
   .alojamiento-pantalla .alojamiento-entrada input { padding-left: 42px; padding-right: 44px; }
 }
+
+@media (max-width: 480px) {
+ .alojamiento-horas { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+ .alojamiento-flecha { display: none; }
+}

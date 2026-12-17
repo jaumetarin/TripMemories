@@ -64,3 +64,8 @@
   .destino-resumen dd { font-size: .95rem; }
   .destino-mapa, .destino-mapa-vacio { height: 220px; }
 }
+
+/* Keep the complete date and its calendar control readable on narrow screens. */
+@media (max-width: 480px) {
+ .destino-fechas-campos { grid-template-columns: minmax(0, 1fr); }
+}

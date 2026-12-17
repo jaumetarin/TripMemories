@@ -20,6 +20,11 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/api/suscripciones/estado', ruta => ruta.fulfill({ json: estado }))
 })
 
+async function abrirMenuSiMovil(page) {
+  const menu = page.getByRole('button', { name: 'Abrir menú', exact: true })
+  if (await menu.isVisible()) await menu.click()
+}
+
 async function interceptarStripe(page, url, respuesta) {
   await page.route(url, ruta => ruta.fulfill({
     status: 302, headers: { Location: new URL(respuesta, page.url()).href },
@@ -56,6 +61,7 @@ test('Planes y Mi perfil abren el portal con el cliente de la sesión', async ({
     return ruta.fulfill({ json: { portalUrl } })
   })
   await page.goto('/')
+  await abrirMenuSiMovil(page)
   await page.getByRole('button', { name: 'Mi cuenta' }).click()
   await page.getByRole('button', { name: 'Mi perfil' }).click()
   await page.getByRole('button', { name: 'Gestionar suscripción' }).click()
@@ -96,6 +102,7 @@ test('Free avisa al superar la cuota y permite abrir fotos guardadas', async ({ 
   }))
   await page.route(`**/api/fotos/${fotoId}/**`, ruta => ruta.fulfill({ path: 'public/brand/bird.png', contentType: 'image/png' }))
   await page.goto('/')
+  await abrirMenuSiMovil(page)
   await page.getByRole('navigation', { name: 'Navegación principal' }).getByRole('button', { name: 'Mis recuerdos' }).click()
   await page.getByRole('button', { name: 'Abrir álbum de Viaje de prueba' }).click()
   await expect(page.getByRole('status').filter({ hasText: /Tus fotos guardadas siguen disponibles/ })).toBeVisible()
@@ -192,14 +199,18 @@ test('al confirmarse ACTIVO actualiza suscripción en Mi perfil y muestra cancel
 
   await page.goto(`/?pago=resultado&session_id=${sessionId}`)
   await expect(page.getByRole('heading', { name: 'Premium activo' })).toBeVisible()
+  await abrirMenuSiMovil(page)
   await page.getByRole('button', { name: 'Mi cuenta' }).click()
   await page.getByRole('button', { name: 'Mi perfil' }).click()
   await expect(page.getByRole('button', { name: 'Gestionar suscripción' })).toBeVisible()
   await expect(page.getByRole('status')).toContainText(/Tu plan Premium termina el 15\/1\/2027\./)
 
   const antesDeSalir = consultasCheckout
+  await abrirMenuSiMovil(page)
   await page.getByRole('button', { name: 'Mi cuenta' }).click()
   await page.getByRole('button', { name: 'Cerrar sesión' }).click()
+  await expect(page.getByText('Has cerrado sesión.', { exact: true })).toBeVisible()
+  await abrirMenuSiMovil(page)
   await page.getByRole('button', { name: 'Iniciar sesión' }).click()
   await page.getByLabel('Correo electrónico', { exact: true }).fill(usuarioB.correo)
   await page.getByLabel('Contraseña', { exact: true }).fill('Prueba123!')
