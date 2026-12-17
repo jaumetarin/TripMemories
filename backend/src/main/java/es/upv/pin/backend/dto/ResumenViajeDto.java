@@ -12,11 +12,13 @@ public record ResumenViajeDto(
         LocalDate fechaFin,
         Instant actualizadoEn,
         long revision,
-        boolean eliminandoRecuerdos, boolean externo
+        boolean eliminandoRecuerdos,
+        boolean externo,
+        UUID portadaId
 ) {
     public ResumenViajeDto(UUID id, String titulo, String destino, LocalDate fechaInicio,
             LocalDate fechaFin, Instant actualizadoEn, long revision, boolean eliminandoRecuerdos) {
-        this(id,titulo,destino,fechaInicio,fechaFin,actualizadoEn,revision,eliminandoRecuerdos,false);
+        this(id,titulo,destino,fechaInicio,fechaFin,actualizadoEn,revision,eliminandoRecuerdos,false,null);
     }
     public ResumenViajeDto(UUID id, String titulo, String destino, LocalDate fechaInicio,
             LocalDate fechaFin, Instant actualizadoEn, long revision) {

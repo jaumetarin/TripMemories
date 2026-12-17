@@ -28,15 +28,18 @@ public class ViajeRepository {
 
     public List<ResumenViajeDto> listarPropios(UUID usuarioId) {
         return jdbc.sql("""
-                SELECT id, titulo, destino, tipo,
-                       fecha_inicio, fecha_fin,
-                       actualizado_en, revision, eliminando_recuerdos
-                FROM viaje
-                WHERE usuario_id = :usuarioId AND eliminado_en IS NULL
-                ORDER BY actualizado_en DESC, id
+                SELECT v.id, v.titulo, v.destino, v.tipo, v.fecha_inicio, v.fecha_fin,
+                       v.actualizado_en, v.revision, v.eliminando_recuerdos,
+                       (SELECT f.id FROM album a JOIN archivo_multimedia f ON f.album_id = a.id
+                        WHERE a.viaje_id = v.id AND NOT a.eliminando AND NOT v.eliminando_recuerdos
+                              AND f.tipo = 'foto' AND f.estado = 'DISPONIBLE'
+                        ORDER BY f.subido_en DESC, f.id DESC LIMIT 1) AS portada_id
+                FROM viaje v
+                WHERE v.usuario_id = :usuarioId AND v.eliminado_en IS NULL
+                ORDER BY v.actualizado_en DESC, v.id
                 """)
                 .param("usuarioId", usuarioId)
-                .query((rs, numeroFila) -> leerResumen(rs))
+                .query((rs, numeroFila) -> leerResumen(rs, rs.getObject("portada_id", UUID.class)))
                 .list();
     }
 
@@ -477,6 +480,10 @@ public class ViajeRepository {
     private ResumenViajeDto leerResumen(
             ResultSet rs
     ) throws SQLException {
+        return leerResumen(rs, null);
+    }
+
+    private ResumenViajeDto leerResumen(ResultSet rs, UUID portadaId) throws SQLException {
         return new ResumenViajeDto(
                 rs.getObject("id", UUID.class),
                 rs.getString("titulo"),
@@ -487,7 +494,10 @@ public class ViajeRepository {
                         "actualizado_en",
                         OffsetDateTime.class
                 ).toInstant(),
-                rs.getLong("revision"), rs.getBoolean("eliminando_recuerdos"), "externo".equals(rs.getString("tipo"))
+                rs.getLong("revision"),
+                rs.getBoolean("eliminando_recuerdos"),
+                "externo".equals(rs.getString("tipo")),
+                portadaId
         );
     }
 

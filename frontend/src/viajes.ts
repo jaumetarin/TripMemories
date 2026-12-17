@@ -12,6 +12,7 @@ export interface ResumenViaje {
   revision: number
   externo?: boolean
   eliminandoRecuerdos?: boolean
+  portadaId?: string | null
 }
 export interface ViajeGuardado {
   resumen: ResumenViaje
@@ -52,6 +53,7 @@ function esResumen(valor: unknown): valor is ResumenViaje {
     && (valor.fechaFin === null || typeof valor.fechaFin === 'string' && fecha.test(valor.fechaFin))
     && typeof valor.actualizadoEn === 'string' && Number.isFinite(Date.parse(valor.actualizadoEn)) && revision(valor.revision)
     && (valor.eliminandoRecuerdos === undefined || typeof valor.eliminandoRecuerdos === 'boolean')
+    && (valor.portadaId == null || identificador(valor.portadaId))
 }
 function esViaje(valor: unknown): valor is ViajeGuardado {
   if (!objeto(valor) || !esResumen(valor.resumen) || !esConfiguracionItinerario(valor.configuracion)
