@@ -5,9 +5,9 @@ import type { RecuerdoLugar } from '../recuerdos'
 
 function Miniatura({ recuerdo, revision }: { recuerdo: RecuerdoLugar; revision: number }) {
   const [fallida, setFallida] = useState(false)
-  return fallida ? <p role="status">No se pudo cargar la miniatura. Pulsa «Actualizar lugares» para reintentar.</p>
+  return fallida ? <span className="recuerdo-sin-imagen" role="status">No se pudo cargar la miniatura. Pulsa «Actualizar lugares» para reintentar.</span>
     : <img src={urlMiniatura(recuerdo.foto.id)+'?revision='+revision} alt={recuerdo.foto.nombre} loading="lazy"
-      onError={() => setFallida(true)} style={{ width: '100%', maxHeight: '18rem', objectFit: 'contain' }} />
+      onError={() => setFallida(true)} />
 }
 export function RecuerdosPorLugar({ onAlbum, activo = true }: { onAlbum: (id: string, fotoId: string) => void; activo?: boolean }) {
   const [recuerdos, setRecuerdos] = useState<RecuerdoLugar[]>([])
@@ -73,26 +73,33 @@ export function RecuerdosPorLugar({ onAlbum, activo = true }: { onAlbum: (id: st
     const grupo = grupos.get(recuerdo.lugarId) ?? []
     grupo.push(recuerdo); grupos.set(recuerdo.lugarId, grupo)
   }
-  return <section aria-label="Recuerdos por lugar">
-    <label className="recuerdos-busqueda">Buscar lugar<input type="search" maxLength={200} value={busqueda} onChange={e => setBusqueda(e.target.value)} /></label>
-    <button className="boton" disabled={cargando} onClick={() => {
-      ventana.current = 0; setRecuerdos([]); setSolicitud(actual => ({ texto: actual.texto, revision: actual.revision + 1 }))
-    }}>Actualizar lugares</button>
+  return <div className="recuerdos-lugares">
+    <div className="recuerdos-lugares-controles">
+      <label className="recuerdos-busqueda">Buscar lugar<input type="search" maxLength={200} value={busqueda} onChange={e => setBusqueda(e.target.value)} /></label>
+      <button className="boton boton-secundario" type="button" disabled={cargando} onClick={() => {
+        ventana.current = 0; setRecuerdos([]); setSolicitud(actual => ({ texto: actual.texto, revision: actual.revision + 1 }))
+      }}>Actualizar lugares</button>
+    </div>
     {error && <Aviso tipo="error">{error}</Aviso>}
     {cargando && <p role="status">Cargando recuerdos por lugar…</p>}
     {!cargando && !error && grupos.size === 0 && <p>{solicitud.texto ? 'No hay lugares que coincidan con la búsqueda.' : 'Todavía no tienes fotos asociadas a lugares. Puedes añadirles un lugar desde su álbum.'}</p>}
-    {Array.from(grupos, ([id, fotos]) => <section key={id}><h2>{fotos[0].nombre}</h2><p>{fotos[0].direccion}</p>
-      <ul className="recuerdos-galeria">{fotos.map(r => <li key={r.foto.id}>
-        <button className="foto-miniatura" ref={elemento => { if (elemento) tarjetas.current.set(r.foto.id,elemento); else tarjetas.current.delete(r.foto.id) }}
+    {Array.from(grupos, ([id, fotos]) => <section className="recuerdos-lugar-grupo" key={id}>
+      <h2>{fotos[0].nombre}</h2>
+      {fotos[0].direccion && <p className="recuerdos-lugar-direccion">{fotos[0].direccion}</p>}
+      <ul className="recuerdos-galeria">{fotos.map(r => <li className="recuerdos-lugar-foto" key={r.foto.id}>
+        <button className="foto-miniatura" type="button" ref={elemento => { if (elemento) tarjetas.current.set(r.foto.id,elemento); else tarjetas.current.delete(r.foto.id) }}
           onClick={() => abrir(r)} aria-label={'Abrir foto '+r.foto.nombre+' de '+r.viajeTitulo}>
           <Miniatura key={r.foto.id+':'+solicitud.revision} recuerdo={r} revision={solicitud.revision} /><span>{r.foto.nombre}</span>
         </button>
-        <p>Viaje: {r.viajeTitulo}</p>
-        <button className="boton" onClick={() => abrir(r)}>Abrir álbum de origen</button>
-      </li>)}</ul></section>)}
-    {hayMas && <button className="boton" disabled={cargando} onClick={() => setSolicitud(actual => error
+        <div className="recuerdos-lugar-detalle">
+          <p>Viaje: {r.viajeTitulo}</p>
+          <button className="boton boton-secundario" type="button" onClick={() => abrir(r)}>Abrir álbum de origen</button>
+        </div>
+      </li>)}</ul>
+    </section>)}
+    {hayMas && <button className="boton" type="button" disabled={cargando} onClick={() => setSolicitud(actual => error
       ? { ...actual, revision: actual.revision + 1 }
       : { ...actual, cursor: recuerdos.at(-1)?.foto.id, revision: actual.revision + 1 })}>{error ? 'Reintentar página' : 'Cargar más fotos'}</button>}
     <p>Las fotos sin lugar siguen disponibles en sus álbumes.</p>
-  </section>
+  </div>
 }
