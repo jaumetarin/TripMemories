@@ -236,10 +236,13 @@ export function MisRecuerdos({ usuarioId, viajeInicialId, onVerViajes }: Props) 
       setCreandoExterno(false); setAlbumes(actual => [album,...actual.filter(a => a.id !== album.id)]); void abrir(album.id)
     }} />
   </section>
-  return <section className="mis-recuerdos" aria-labelledby="recuerdos-titulo">
-    <div hidden={!porLugar}><h1 ref={porLugar ? titulo : undefined} tabIndex={-1}>Recuerdos por lugar</h1>
-      <button className="boton" onClick={() => setPorLugar(false)}>Volver a los álbumes</button>
-      {<RecuerdosPorLugar activo={porLugar} onAlbum={(id,fotoId) => { setDesdeLugar(true); setPorLugar(false); void abrir(id,fotoId) }} />}
+  return <section className="mis-recuerdos" aria-labelledby={porLugar ? 'recuerdos-lugares-titulo' : 'recuerdos-titulo'}>
+    <div hidden={!porLugar}>
+      <div className="recuerdos-encabezado">
+        <h1 id="recuerdos-lugares-titulo" ref={porLugar ? titulo : undefined} tabIndex={-1}>Recuerdos por lugar</h1>
+        <button className="boton boton-secundario" type="button" onClick={() => setPorLugar(false)}>Volver a los álbumes</button>
+      </div>
+      <RecuerdosPorLugar activo={porLugar} onAlbum={(id,fotoId) => { setDesdeLugar(true); setPorLugar(false); void abrir(id,fotoId) }} />
     </div>
     <div hidden={porLugar}>
     {!contenido && <button className="boton" disabled={cargando || ocupado} onClick={() => setPorLugar(true)}>Ver recuerdos por lugar</button>}
