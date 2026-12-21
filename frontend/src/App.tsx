@@ -10,6 +10,9 @@ import { useConfirmacion } from './components/useConfirmacion'
 import { Cabecera } from './components/Cabecera'
 import { PiePagina } from './components/PiePagina'
 import { PantallaProtegida } from './components/PantallaProtegida'
+import { BotonPortalSuscripcion } from './components/BotonPortalSuscripcion'
+import { consultarSuscripcion } from './suscripciones'
+import type { EstadoSuscripcion } from './suscripciones'
 
 const MiPerfil = lazy(() => import('./pages/MiPerfil').then(modulo => ({ default: modulo.MiPerfil })))
 const Planes = lazy(() => import('./pages/Planes').then(modulo => ({ default: modulo.Planes })))
@@ -17,8 +20,10 @@ const CrearItinerario = lazy(() => import('./pages/CrearItinerario').then(modulo
 const Cuenta = lazy(() => import('./pages/Cuenta').then(modulo => ({ default: modulo.Cuenta })))
 const MisViajes = lazy(() => import('./pages/MisViajes').then(modulo => ({ default: modulo.MisViajes })))
 const MisRecuerdos = lazy(() => import('./pages/MisRecuerdos').then(modulo => ({ default: modulo.MisRecuerdos })))
+const ItinerarioCompartido = lazy(() => import('./pages/ItinerarioCompartido').then(modulo => ({ default: modulo.ItinerarioCompartido })))
+const ResultadoPago = lazy(() => import('./pages/ResultadoPago').then(modulo => ({ default: modulo.ResultadoPago })))
 
-type Pantalla = 'inicio' | 'crear' | 'viajes' | 'recuerdos' | 'perfil' | 'cuenta' | 'planes'
+type Pantalla = 'inicio' | 'crear' | 'viajes' | 'recuerdos' | 'perfil' | 'cuenta' | 'planes' | 'resultado-pago'
 
 const AVISO_ACCESO = 'Inicia sesión o crea una cuenta para continuar con tu viaje.'
 
@@ -27,15 +32,33 @@ const fragmentoInicial = new URLSearchParams(window.location.hash.slice(1))
 const vieneDeVerificacion = fragmentoInicial.has('verificar-correo')
 const tokenInicial = fragmentoInicial.get('verificar-correo') ?? ''
 if (vieneDeVerificacion) window.history.replaceState(null, '', window.location.pathname + window.location.search)
+const retornoPago = new URL(window.location.href)
+const pagoInicial = retornoPago.searchParams.get('pago')
+const sesionPagoInicial = pagoInicial === 'resultado' ? retornoPago.searchParams.get('session_id') : null
+if (pagoInicial === 'resultado' || pagoInicial === 'cancelado' || pagoInicial === 'portal') {
+  retornoPago.searchParams.delete('pago')
+  retornoPago.searchParams.delete('session_id')
+  window.history.replaceState(null, '', retornoPago)
+}
 
-function App() {
-  const [pantalla, setPantalla] = useState<Pantalla>(vieneDeVerificacion ? 'cuenta' : 'inicio')
+function AplicacionPrivada() {
+  const [pantalla, setPantalla] = useState<Pantalla>(() => {
+    if (vieneDeVerificacion) return 'cuenta'
+    if (pagoInicial === 'resultado' || pagoInicial === 'cancelado') return 'resultado-pago'
+    return pagoInicial === 'portal' ? 'planes' : 'inicio'
+  })
+  const [sesionPago, setSesionPago] = useState<string | null>(sesionPagoInicial)
+  const [pagoCancelado, setPagoCancelado] = useState(pagoInicial === 'cancelado')
   const [modoCuenta, setModoCuenta] = useState<ModoCuenta>(vieneDeVerificacion ? 'verificar' : 'login')
   const [tokenVerificacion, setTokenVerificacion] = useState(tokenInicial)
   const [usuario, setUsuario] = useState<UsuarioCuenta | null>(null)
+  const [refrescoSuscripcion, setRefrescoSuscripcion] = useState(0)
+  const [estadoSuscripcion, setEstadoSuscripcion] = useState<{ usuarioId: string; estado: EstadoSuscripcion | null } | null>(null)
+  const suscripcion = usuario && estadoSuscripcion?.usuarioId === usuario.id ? estadoSuscripcion.estado : null
   const [edicionViaje, setEdicionViaje] = useState<{ usuarioId: string; viaje: ViajeGuardado } | null>(null)
   const [albumInicial, setAlbumInicial] = useState<{ usuarioId: string; viajeId: string } | null>(null)
   const [comprobandoSesion, setComprobandoSesion] = useState(true)
+  const iniciarSesionParaPago = pantalla === 'resultado-pago' && !usuario && !comprobandoSesion
   const confirmacion = useConfirmacion()
   const [mensajeSesion, setMensajeSesion] = useState('')
   const [cerrando, setCerrando] = useState(false)
@@ -51,6 +74,21 @@ function App() {
     return () => window.removeEventListener('rute-edicion-pendiente', actualizar)
   }, [])
   useEffect(() => { usuarioActual.current = usuario }, [usuario])
+  useEffect(() => {
+    const actualizarSuscripcion = () => setRefrescoSuscripcion(actual => actual + 1)
+    window.addEventListener('suscripcion-actualizada', actualizarSuscripcion)
+    return () => window.removeEventListener('suscripcion-actualizada', actualizarSuscripcion)
+  }, [])
+  useEffect(() => {
+    if (!usuario) return
+    const control = new AbortController()
+    consultarSuscripcion(control.signal).then(estado => {
+      if (!control.signal.aborted) setEstadoSuscripcion({ usuarioId: usuario.id, estado })
+    }).catch(() => {
+      if (!control.signal.aborted) setEstadoSuscripcion(null)
+    })
+    return () => control.abort()
+  }, [usuario, refrescoSuscripcion])
 
   const perderSesion = useCallback(() => {
     versionSesion.current++
@@ -59,10 +97,11 @@ function App() {
     const teniaUsuario = usuarioActual.current !== null
     usuarioActual.current = null
     setUsuario(null)
+    setEstadoSuscripcion(null)
     setEdicionViaje(null)
     setComprobandoSesion(false)
     if (!teniaUsuario) return
-    setPantalla('cuenta')
+    setPantalla(actual => actual === 'resultado-pago' ? actual : 'cuenta')
     setModoCuenta('login')
     setMensajeSesion('Tu sesión ha terminado. Inicia sesión para acceder a tus datos.')
   }, [])
@@ -129,6 +168,10 @@ function App() {
       setMensajeSesion(AVISO_ACCESO)
       return
     }
+    if (pantalla === 'resultado-pago' && destino !== 'resultado-pago') {
+      setSesionPago(null)
+      setPagoCancelado(false)
+    }
     setPantalla(destino)
     if (destino === 'inicio' && mensajeSesion === AVISO_ACCESO) setMensajeSesion('')
     contenido.current?.focus()
@@ -147,7 +190,8 @@ function App() {
       await cerrarSesion()
       versionSesion.current++
       usuarioActual.current = null
-      setUsuario(null); setEdicionViaje(null); setPantalla('inicio'); setModoCuenta('login'); setMensajeSesion('Has cerrado sesión.')
+      destinoPendiente.current = 'perfil'
+      setUsuario(null); setEstadoSuscripcion(null); setEdicionViaje(null); setSesionPago(null); setPagoCancelado(false); setPantalla('inicio'); setModoCuenta('login'); setMensajeSesion('Has cerrado sesión.')
       const canal = new BroadcastChannel('rute-sesion'); canal.postMessage('cerrada'); canal.close()
     } catch { setMensajeSesion('No hemos podido cerrar la sesión en el servidor. Vuelve a intentarlo.') }
     finally { cierreEnCurso.current = false; setCerrando(false) }
@@ -162,22 +206,31 @@ function App() {
         onRecuerdos={() => { void navegar('recuerdos', () => setAlbumInicial(null)) }}
         onEntrar={() => { void navegar('cuenta', () => setModoCuenta('login')) }} onPerfil={() => navegar('perfil')} onSalir={() => void salir()} />
 
-      <main className={`contenido${pantalla === 'inicio' ? ' contenido-inicio' : pantalla === 'cuenta' && (modoCuenta === 'registro' || modoCuenta === 'login') ? ' contenido-acceso' : ''}`} id="contenido" ref={contenido} tabIndex={-1}>
+      <main className={`contenido${pantalla === 'inicio' ? ' contenido-inicio' : (pantalla === 'cuenta' || iniciarSesionParaPago) && (modoCuenta === 'registro' || modoCuenta === 'login') ? ' contenido-acceso' : ''}`} id="contenido" ref={contenido} tabIndex={-1}>
         <PantallaProtegida key={pantalla} onInicio={() => { void navegar('inicio') }}>
         <Suspense fallback={<p role="status">Cargando pantalla…</p>}>
+        {suscripcion?.enPeriodoGracia === true && <Aviso tipo="informacion">
+          <p>Tu suscripción Premium está en período de gracia. Actualiza el método de pago para conservarla.</p>
+          {suscripcion.tienePortal === true && <BotonPortalSuscripcion />}
+        </Aviso>}
         {mensajeSesion && mensajeSesion !== AVISO_ACCESO && <Aviso tipo={mensajeSesion === 'Has cerrado sesión.' ? 'confirmacion' : mensajeSesion.startsWith('Tu sesión') ? 'informacion' : 'error'} onCerrar={() => setMensajeSesion('')}>{mensajeSesion}</Aviso>}
-        {pantalla === 'cuenta' && (comprobandoSesion ? <p role="status">Comprobando tu sesión…</p>
+        {(pantalla === 'cuenta' || iniciarSesionParaPago) && (comprobandoSesion ? <p role="status">Comprobando tu sesión…</p>
           : <Cuenta key={modoCuenta + tokenVerificacion} modo={modoCuenta} token={tokenVerificacion} onCambiar={modo => {
             setModoCuenta(modo)
             if (modo !== 'login') setMensajeSesion(actual => actual === AVISO_ACCESO ? '' : actual)
           }} onEntrar={actual => {
-            versionSesion.current++; usuarioActual.current = actual; setUsuario(actual); setMensajeSesion(''); setPantalla(destinoPendiente.current)
+            versionSesion.current++; usuarioActual.current = actual; setUsuario(actual); setMensajeSesion('')
+            setPantalla(pantalla === 'resultado-pago' ? pantalla : destinoPendiente.current)
+            destinoPendiente.current = 'perfil'
           }} />)}
-        {pantalla === 'perfil' && usuario && <MiPerfil usuario={usuario} onCrear={crearItinerario}
+        {pantalla === 'resultado-pago' && (comprobandoSesion ? <p role="status">Comprobando tu sesión…</p>
+          : usuario && <ResultadoPago key={usuario.id} sessionId={sesionPago} cancelado={pagoCancelado}
+            onPlanes={() => { setRefrescoSuscripcion(actual => actual + 1); void navegar('planes') }} />)}
+        {pantalla === 'perfil' && usuario && <MiPerfil usuario={usuario} suscripcion={suscripcion} onCrear={crearItinerario}
           onViajes={() => { void navegar('viajes') }}
           onRecuerdos={() => { void navegar('recuerdos', () => setAlbumInicial(null)) }}
           onPlanes={() => { void navegar('planes') }} />}
-        {pantalla === 'planes' && <Planes key={usuario?.id ?? 'visitante'} usuarioId={usuario?.id} onEntrar={() => { destinoPendiente.current = 'planes'; setModoCuenta('login'); setPantalla('cuenta') }} />}
+        {pantalla === 'planes' && <Planes key={usuario?.id ?? 'visitante'} usuarioId={usuario?.id} suscripcion={suscripcion} onEntrar={() => { destinoPendiente.current = 'planes'; setModoCuenta('login'); setPantalla('cuenta') }} />}
         {pantalla === 'inicio' && (
           <Home
             onCrearItinerario={crearItinerario}
@@ -198,11 +251,25 @@ function App() {
           setEdicionViaje({ usuarioId: usuario.id, viaje }); navegar('crear')
         }} />}
         {pantalla === 'recuerdos' && usuario && <MisRecuerdos key={usuario.id + ':' + (albumInicial?.usuarioId === usuario.id ? albumInicial.viajeId : 'todos')}
-          viajeInicialId={albumInicial?.usuarioId === usuario.id ? albumInicial.viajeId : undefined} onVerViajes={() => navegar('viajes')} />}
+          usuarioId={usuario.id} viajeInicialId={albumInicial?.usuarioId === usuario.id ? albumInicial.viajeId : undefined} onVerViajes={() => navegar('viajes')} />}
       </Suspense></PantallaProtegida></main>
       <PiePagina onPlanes={() => navegar('planes')} />
     </>
   )
+}
+
+// El acceso público se resuelve antes de montar las pantallas y consultas de la cuenta.
+function App() {
+  const [fragmento, setFragmento] = useState(window.location.hash)
+  useEffect(() => {
+    const cambiar = () => setFragmento(window.location.hash)
+    window.addEventListener('hashchange', cambiar)
+    return () => window.removeEventListener('hashchange', cambiar)
+  }, [])
+  const parametros = new URLSearchParams(fragmento.slice(1))
+  return parametros.has('compartir')
+    ? <Suspense fallback={<p role="status">Abriendo itinerario compartido…</p>}><ItinerarioCompartido key={parametros.get('compartir') ?? ''} token={parametros.get('compartir') ?? ''} /></Suspense>
+    : <AplicacionPrivada />
 }
 
 export default App

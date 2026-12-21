@@ -116,6 +116,48 @@ public class ResolucionRutasEdicionService {
         return new Resultado(solicitudes.stream().map(resueltas::get).toList(), consultaFallida);
     }
 
+    /**
+     * Calcula en una sola consulta todas las rutas entre los puntos indicados y las deja en la caché
+     * de la sesión. Sirve para probar varios órdenes de un mismo día sin una consulta por punto de salida,
+     * que puede superar el límite por minuto del proveedor. Si los pares ya están en caché no consulta.
+     * Devuelve false si el proveedor no respondió; las rutas que falten se pedirán después como siempre.
+     */
+    public boolean precargar(List<PuntoRutaDto> puntos, HttpSession sesion) {
+        var porId = new LinkedHashMap<String, PuntoRutaDto>();
+        for (var punto : puntos) {
+            if (punto != null && punto.id() != null && coordenadasValidas(punto)) porId.putIfAbsent(punto.id(), punto);
+        }
+        var validos = List.copyOf(porId.values());
+        if (validos.size() < 2 || validos.size() > LimitesItinerario.MAXIMO_PUNTOS_RUTA) return true;
+        boolean faltan = false;
+        for (var origen : validos) for (var destino : validos) {
+            if (origen != destino && !mismasCoordenadas(origen, destino)
+                    && cache.buscar(new Solicitud(origen, destino), sesion).isEmpty()) faltan = true;
+        }
+        if (!faltan) return true;
+        if (!TiempoEdicion.actual().permiteConsulta()) return false;
+        es.upv.pin.backend.dto.RespuestaMatrizOrsDto matriz;
+        try {
+            matriz = cliente.calcularMatriz(validos);
+        } catch (IllegalStateException error) {
+            return false;
+        }
+        if (matriz == null || matriz.distances() == null || matriz.durations() == null) return false;
+        for (int i = 0; i < validos.size(); i++) {
+            for (int j = 0; j < validos.size(); j++) {
+                if (i == j) continue;
+                var distancia = matriz.distances().get(i).get(j);
+                var segundos = matriz.durations().get(i).get(j);
+                if (distancia == null || segundos == null) continue;
+                var origen = validos.get(i);
+                var destino = validos.get(j);
+                cache.guardar(new Solicitud(origen, destino), new DesplazamientoDto(origen.id(), destino.id(),
+                        distancia, segundos, EstadoDesplazamiento.DISPONIBLE, "openrouteservice"), sesion);
+            }
+        }
+        return true;
+    }
+
     private static void marcarNoDisponibles(List<Solicitud> solicitudes,
             Map<Solicitud, DesplazamientoDto> resueltas) {
         for (var solicitud : solicitudes) {

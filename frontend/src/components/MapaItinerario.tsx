@@ -232,10 +232,23 @@ export default function MapaItinerario({
     {cargando && <p className="mapa-aviso" role="status">Cargando recorrido… Puedes seguir consultando la lista.</p>}
     {(error || incompletos.length > 0) && <div className="mapa-aviso" role="status">
       {reintentarDesde && <p>Has agotado la cuota temporal de consultas de rutas. Puedes reintentar a partir del {new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(new Date(reintentarDesde))}. Los trazados disponibles y la lista siguen accesibles.</p>}
-      <p>{error || `No podemos mostrar ${incompletos.length === 1 ? 'un tramo' : `${incompletos.length} tramos`} del recorrido. La lista sigue disponible.`}</p>
+      <p>{error || (
+        origenTrazados?.tipo === 'version'
+          ? 'Esta versión no tiene trazados guardados para algunos tramos. La lista del itinerario sigue disponible.'
+          : `No podemos mostrar ${incompletos.length === 1 ? 'un tramo' : `${incompletos.length} tramos`} del recorrido. La lista sigue disponible.`
+      )}</p>
       {incompletos.length > 0 && <details><summary>Ver tramos sin trazado</summary><ul>{incompletos.map((t, indice) =>
         <li key={indice}>{nombres.get(t.origenId) ?? 'Origen'} → {nombres.get(t.destinoId) ?? 'Destino'}</li>)}</ul></details>}
-      <button type="button" className="boton" disabled={cargando || esperandoCuota} onClick={reintentar}>Reintentar trazados</button>
+      {(origenTrazados?.tipo !== 'version' || Boolean(error)) && (
+        <button
+          type="button"
+          className="boton"
+          disabled={cargando || esperandoCuota}
+          onClick={reintentar}
+        >
+          Reintentar trazados
+        </button>
+      )}
     </div>}
     {grupos.length === 0 && (
       <p className="mapa-aviso" role="status">

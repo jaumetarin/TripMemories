@@ -66,7 +66,11 @@ class PreparacionCandidatosServiceTests {
         boolean historicaEspecifica = clasificacion.consultasPorInteres(HISTORIA_ARQUITECTURA).subList(0, 2).contains(consulta);
         return "https://api.geoapify.com/v2/places?categories=" + consulta.replace(",", "%2C")
                 + "&filter=place:madrid&limit=100&lang=es"
-                + (historicaEspecifica ? "" : "&bias=proximity:-3.7,40.4") + "&apiKey=clave-de-prueba";
+                + (historicaEspecifica || sinSesgo(consulta) ? "" : "&bias=proximity:-3.7,40.4") + "&apiKey=clave-de-prueba";
+    }
+
+    private static boolean sinSesgo(String consulta) {
+        return consulta.contains("entertainment.activity_park");
     }
 
     private String lugares(String categoria) {
@@ -87,7 +91,8 @@ class PreparacionCandidatosServiceTests {
             String consulta = entrada.getKey();
             String tipo = consulta.split(",")[0];
             proveedor.expect(requestTo("https://api.geoapify.com/v2/places?categories=" + consulta.replace(",", "%2C")
-                    + "&filter=place:madrid&limit=100&lang=es&bias=proximity:-3.7,40.4&apiKey=clave-de-prueba"))
+                    + "&filter=place:madrid&limit=100&lang=es" + (sinSesgo(consulta) ? "" : "&bias=proximity:-3.7,40.4")
+                    + "&apiKey=clave-de-prueba"))
                     .andRespond(withSuccess("""
                         {"features":[{"properties":{"place_id":"%s","name":"Lugar %s","lat":40.4,"lon":-3.7,"categories":["%s"]}}]}
                         """.formatted(interes.name(), interes.name(), tipo), MediaType.APPLICATION_JSON));
@@ -136,12 +141,36 @@ class PreparacionCandidatosServiceTests {
     @Test
     void busquedaConcretaConsultaElDestinoYRespetaLasExclusiones() {
         var config = configuracion("\"ARTE_MUSEOS\"", "\"MUSEOS\"");
-        var categorias = String.join("%2C", clasificacion.consultasPorInteres(ARTE_MUSEOS));
+        // El grupo de museos está excluido y ya no se pide; el nombre se busca en el resto de Arte.
+        var categorias = String.join("%2C", clasificacion.consultasPorInteres(ARTE_MUSEOS).subList(1, 3));
         proveedor.expect(requestTo("https://api.geoapify.com/v2/places?categories=" + categorias
                 + "&filter=place:madrid&limit=30&lang=es&bias=proximity:-3.7,40.4&apiKey=clave-de-prueba&name=Prado"))
                 .andRespond(withSuccess(lugares("entertainment.museum"), MediaType.APPLICATION_JSON));
         assertTrue(servicio.buscar(config, "Prado").isEmpty());
         proveedor.verify();
+    }
+
+    @Test
+    void noConsultaLosGruposQueSoloContienenSubcategoriasExcluidas() {
+        // Arte: se excluyen galerías y arte urbano, así que solo se pide el grupo de museos.
+        proveedor.expect(requestTo(url(ARTE_MUSEOS)))
+                .andRespond(withSuccess(lugares("entertainment.museum"), MediaType.APPLICATION_JSON));
+        var resultado = servicio.preparar(configuracion("\"ARTE_MUSEOS\"", "\"GALERIAS_ARTE\",\"ARTE_URBANO\""));
+        assertEquals(1, resultado.size());
+        proveedor.verify(); // Una petición a galerías o arte urbano haría fallar el servidor simulado.
+    }
+
+    @Test
+    void unGrupoMixtoSeConsultaAunqueUnaDeSusSubcategoriasEsteExcluida() {
+        assertTrue(clasificacion.consultaExcluida("entertainment.bowling_alley,entertainment.escape_game,"
+                + "entertainment.amusement_arcade,entertainment.activity_park,entertainment.miniature_golf",
+                java.util.Set.of(ACTIVIDADES_RECREATIVAS)));
+        // Zoos y acuarios no están excluidos: el grupo se sigue pidiendo.
+        assertFalse(clasificacion.consultaExcluida("entertainment.theme_park,entertainment.water_park,entertainment.zoo,entertainment.aquarium",
+                java.util.Set.of(PARQUES_ATRACCIONES)));
+        // Una categoría general no queda excluida por una de sus subcategorías.
+        assertFalse(clasificacion.consultaExcluida("tourism.sights,tourism.attraction", java.util.Set.of(YACIMIENTOS_ARQUEOLOGICOS)));
+        assertFalse(clasificacion.consultaExcluida("entertainment.museum", java.util.Set.of()));
     }
 
     private void responderGrupos(CategoriaTuristica categoria, List<String> respuestas) {
@@ -235,8 +264,7 @@ class PreparacionCandidatosServiceTests {
     void excluirComprasEvitaSusConsultasYConservaElRestoDeOcio() {
         for (String consulta : clasificacion.consultasPorInteres(OCIO_ENTRETENIMIENTO)) {
             if (consulta.startsWith("commercial.")) continue;
-            proveedor.expect(requestTo("https://api.geoapify.com/v2/places?categories=" + consulta.replace(",", "%2C")
-                    + "&filter=place:madrid&limit=100&lang=es&bias=proximity:-3.7,40.4&apiKey=clave-de-prueba"))
+            proveedor.expect(requestTo(urlConsulta(consulta)))
                     .andRespond(withSuccess(lugares("entertainment.zoo"), MediaType.APPLICATION_JSON));
         }
         assertEquals(1, servicio.preparar(configuracion("\"OCIO_ENTRETENIMIENTO\"", "\"COMPRAS\"")).size());
@@ -636,7 +664,7 @@ class PreparacionCandidatosServiceTests {
             var real=new PreparacionCandidatosService(new GeoapifyClient(builder.build(),"prueba"),
                     new ConfiguracionItinerarioService(new FechaHoraService(java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T12:00:00Z"), java.time.ZoneOffset.UTC)),new PreferenciasService()),clasificacion);
             real.muestraInicial(configuracion("\"ARTE_MUSEOS\"", ""));
-            org.mockito.Mockito.verify(limite,org.mockito.Mockito.atLeastOnce()).reservar(cuenta,"proveedores",120);
+            org.mockito.Mockito.verify(limite,org.mockito.Mockito.atLeastOnce()).reservar(cuenta,"proveedores",es.upv.pin.backend.client.ControlLlamadasProveedor.LIMITE_POR_HORA);
             servidor.verify();
         } finally { org.springframework.security.core.context.SecurityContextHolder.clearContext(); }
     }

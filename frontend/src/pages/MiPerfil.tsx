@@ -1,17 +1,24 @@
 import { Icon } from '../assets/Icon'
+import { Aviso } from '../components/Aviso'
+import { BotonPortalSuscripcion } from '../components/BotonPortalSuscripcion'
 import type { UsuarioCuenta } from '../sesion'
+import { formatearFechaSuscripcion } from '../suscripciones'
+import type { EstadoSuscripcion } from '../suscripciones'
 import './MiPerfil.css'
 
 type Props = {
   usuario: UsuarioCuenta
+  suscripcion?: EstadoSuscripcion | null
   onCrear: () => void
   onViajes: () => void
   onRecuerdos: () => void
   onPlanes: () => void
 }
 
-export function MiPerfil({ usuario, onCrear, onViajes, onRecuerdos, onPlanes }: Props) {
+export function MiPerfil({ usuario, suscripcion = null, onCrear, onViajes, onRecuerdos, onPlanes }: Props) {
   const inicial = Array.from(usuario.nombre.trim())[0]?.toLocaleUpperCase('es') || 'R'
+  const tienePortal = suscripcion?.tienePortal === true && suscripcion.enPeriodoGracia !== true
+  const fechaFin = formatearFechaSuscripcion(suscripcion?.finPeriodoActual ?? null)
   return <section className="mi-perfil" aria-labelledby="perfil-titulo">
     <header className="perfil-encabezado">
       <h1 id="perfil-titulo">Mi perfil</h1>
@@ -31,6 +38,10 @@ export function MiPerfil({ usuario, onCrear, onViajes, onRecuerdos, onPlanes }: 
           <div><dt>Correo electrónico</dt><dd>{usuario.correo}</dd></div>
         </dl>
         <p className="perfil-ayuda">La edición de los datos de tu cuenta estará disponible próximamente.</p>
+        {suscripcion?.cancelaAlFinPeriodo === true && <Aviso tipo="informacion">
+          {fechaFin ? `Tu plan Premium termina el ${fechaFin}.` : 'Tu plan Premium se cancelará al final del período actual.'}
+        </Aviso>}
+        {tienePortal && <BotonPortalSuscripcion />}
         <p className="perfil-privacidad"><Icon name="candado" /> Tus álbumes son privados. Solo tú puedes ver las fotos que guardas en Rute.</p>
         <button className="boton boton-secundario" type="button" onClick={onCrear}>Crear mi itinerario <Icon name="flecha" /></button>
         <nav className="perfil-accesos" aria-label="Tu espacio personal">

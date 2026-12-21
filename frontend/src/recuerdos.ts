@@ -6,7 +6,7 @@ export interface Album {
 }
 export interface Foto {
   id: string; nombre: string; mime: string; bytesOriginal: number; bytesMiniatura: number
-  ancho: number; alto: number; estado: 'PENDIENTE' | 'DISPONIBLE' | 'ERROR' | 'ELIMINANDO'; subidaEn: string
+  ancho: number; alto: number; estado: 'PENDIENTE' | 'DISPONIBLE' | 'ERROR' | 'ELIMINANDO'; subidaEn: string; revisionLugar?: number; lugar?: { nombre: string; direccion: string | null; id?: string | null } | null
 }
 export interface ContenidoAlbum {
   album: Album; fotos: Foto[]; bytesUsados: number
@@ -24,6 +24,9 @@ function esAlbum(x: unknown): x is Album {
 }
 function esFoto(x: unknown): x is Foto {
   return objeto(x) && esId(x.id) && typeof x.nombre === 'string' && ['image/jpeg','image/png'].includes(String(x.mime))
+    && (x.lugar == null || objeto(x.lugar) && typeof x.lugar.nombre === 'string'
+      && (x.lugar.direccion === null || typeof x.lugar.direccion === 'string'))
+    && (x.revisionLugar === undefined || numero(x.revisionLugar))
     && numero(x.bytesOriginal) && numero(x.bytesMiniatura) && numero(x.ancho) && numero(x.alto)
     && ['PENDIENTE','DISPONIBLE','ERROR','ELIMINANDO'].includes(String(x.estado)) && typeof x.subidaEn === 'string'
 }
@@ -73,4 +76,68 @@ export async function descargarFoto(foto: Foto, signal: AbortSignal): Promise<vo
   const enlace = document.createElement('a'), url = URL.createObjectURL(archivo)
   enlace.href=url; enlace.download=foto.nombre; enlace.click()
   setTimeout(() => URL.revokeObjectURL(url),1000)
+}
+
+
+export type AccionLugar = { tipo: 'guardar'; lugar: NonNullable<Foto['lugar']> } | { tipo: 'quitar' }
+export async function cambiarLugarFoto(id: string, accion: AccionLugar, signal: AbortSignal, revision = 0): Promise<Foto> {
+  const lugar = accion.tipo === 'guardar' ? accion.lugar : null
+  if (accion.tipo === 'guardar' && !lugar) throw new Error('Selecciona de nuevo el lugar antes de guardar.')
+  const datos = await leer(await peticionApi('/api/fotos/' + encodeURIComponent(id) + '/lugar', {
+    method: accion.tipo === 'guardar' ? 'PUT' : 'DELETE', signal: AbortSignal.any([signal, AbortSignal.timeout(20000)]),
+    headers: { ...(lugar ? { 'Content-Type': 'application/json' } : {}), 'X-Revision-Lugar': String(revision) },
+    body: lugar ? JSON.stringify(lugar) : undefined,
+  }))
+  if (!esFoto(datos) || datos.id !== id || datos.revisionLugar !== revision + 1
+    || (lugar ? !datos.lugar || (lugar.id ? datos.lugar.id !== lugar.id
+      : datos.lugar.nombre !== lugar.nombre.trim() || datos.lugar.direccion !== lugar.direccion?.trim()) : datos.lugar != null))
+    throw new Error('No se ha podido confirmar el lugar. Actualiza el álbum.')
+  return datos
+}
+
+const solicitudesExternas = new Map<string,string>()
+
+export async function crearViajeExterno(entrada: { titulo: string; destino: string; fechaInicio: string | null; fechaFin: string | null }, signal: AbortSignal, usuarioId: string): Promise<Album> {
+  const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(entrada))))).map(b => b.toString(16).padStart(2,'0')).join('')
+  const clave = 'rute-creacion-externa-' + usuarioId + ':' + hash
+  let solicitud = solicitudesExternas.get(clave)
+  if (!solicitud) {
+    try { solicitud = sessionStorage.getItem(clave) ?? undefined } catch { /* Se conserva en memoria cuando el almacenamiento está bloqueado. */ }
+    solicitud ??= crypto.randomUUID()
+    solicitudesExternas.set(clave,solicitud)
+    try { sessionStorage.setItem(clave,solicitud) } catch { /* La creación sigue disponible sin almacenamiento persistente. */ }
+  }
+  signal.throwIfAborted()
+  const datos = await leer(await peticionApi('/api/albumes/externos', {
+    method: 'POST', signal: AbortSignal.any([signal, AbortSignal.timeout(20000)]), headers: { 'Content-Type': 'application/json', 'Idempotency-Key': solicitud }, body: JSON.stringify(entrada),
+  }))
+  if (!esAlbum(datos) || datos.viajeTitulo !== entrada.titulo.trim() || datos.destino !== entrada.destino.trim()) throw new Error('No se pudo confirmar el viaje. Actualiza los álbumes antes de reintentar.')
+  solicitudesExternas.delete(clave)
+  try { sessionStorage.removeItem(clave) } catch { /* La respuesta ya está confirmada. */ }
+  return datos
+}
+
+export interface RecuerdoLugar {
+  lugarId: string; nombre: string; direccion: string | null; albumId: string; viajeTitulo: string; foto: Foto
+}
+export async function listarRecuerdosLugar(signal: AbortSignal, texto = '', despues?: string): Promise<RecuerdoLugar[]> {
+  const datos = await leer(await peticionApi('/api/recuerdos/lugares?'+new URLSearchParams({ texto, ...(despues ? { despues } : {}) }), { signal: AbortSignal.any([signal, AbortSignal.timeout(20000)]) }))
+  if (!Array.isArray(datos) || !datos.every(d => objeto(d) && typeof d.lugarId === 'string'
+    && typeof d.nombre === 'string' && (d.direccion === null || typeof d.direccion === 'string')
+    && esId(d.albumId) && typeof d.viajeTitulo === 'string' && esFoto(d.foto)))
+    throw new Error('No se pudieron consultar los recuerdos por lugar.')
+  return datos
+}
+
+export async function lugaresDeFotos(signal: AbortSignal, texto = '', despues?: string): Promise<NonNullable<Foto['lugar']>[]> {
+  const datos = await leer(await peticionApi('/api/recuerdos/lugares/catalogo?'+new URLSearchParams({ texto, ...(despues ? { despues } : {}) }), { signal: AbortSignal.any([signal, AbortSignal.timeout(20000)]) }))
+  if (!Array.isArray(datos) || !datos.every(l => objeto(l) && typeof l.id === 'string' && typeof l.nombre === 'string'
+    && (l.direccion === null || typeof l.direccion === 'string'))) throw new Error('No se pudieron consultar tus lugares.')
+  return datos
+}
+
+export async function consultarFoto(id: string, signal: AbortSignal): Promise<Foto> {
+  const datos = await leer(await peticionApi('/api/fotos/'+encodeURIComponent(id), { signal: AbortSignal.any([signal, AbortSignal.timeout(20000)]) }))
+  if (!esFoto(datos) || datos.id !== id) throw new Error('No se pudo comprobar el estado de la foto.')
+  return datos
 }

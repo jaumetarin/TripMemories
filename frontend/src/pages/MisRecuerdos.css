@@ -80,3 +80,46 @@
 @media (max-width:760px) { .recuerdos-albumes { grid-template-columns:repeat(2,minmax(0,1fr)); } .recuerdos-encabezado { align-items:flex-start; flex-wrap:wrap; gap:18px; } }
 @media (max-width:480px) { .recuerdos-albumes { grid-template-columns:1fr; } .recuerdos-herramientas { align-items:flex-start; } .recuerdo-privado { font-size:.75rem; } .album-portada { aspect-ratio:4/3; } .album-tarjeta { padding:12px; } }
 @media (prefers-reduced-motion:reduce) { .album-tarjeta { transition:none; } .album-tarjeta:hover { transform:none; } }
+
+.foto-lugar { margin: 1rem 0; padding: 1rem; border: 1px solid currentColor; border-radius: 1rem; }
+.foto-lugar label { display: grid; gap: .4rem; margin-bottom: .8rem; }
+.foto-lugar input { width: 100%; padding: .6rem; }
+.foto-lugar .boton { margin-right: .5rem; }
+
+.recuerdos-busqueda { display: grid; gap: .5rem; margin: 1.5rem 0; }
+.recuerdos-busqueda input { padding: .8rem; border: 1px solid currentColor; border-radius: .7rem; width: 100%; }
+
+.recuerdos-lugares { display: grid; gap: 24px; }
+.recuerdos-lugares > :is(p, .boton) { justify-self: start; }
+.recuerdos-lugares > p { margin: 0; }
+.recuerdos-lugares-controles { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+.recuerdos-lugares-controles .recuerdos-busqueda { flex: 1 1 min(100%, 20rem); min-width: 0; margin: 0; }
+.recuerdos-lugar-grupo { border-top: 1px solid var(--rute-line); padding-top: 24px; }
+.recuerdos-lugar-grupo h2 { margin: 0; font-size: 1.2rem; line-height: 1.35; overflow-wrap: anywhere; }
+.recuerdos-lugar-direccion { margin: 4px 0 0; color: var(--rute-muted); overflow-wrap: anywhere; }
+.recuerdos-lugar-grupo .recuerdos-galeria { margin: 16px 0 0; }
+.recuerdos-lugar-foto {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid var(--rute-line);
+  border-radius: 17px;
+  background: white;
+}
+.recuerdos-lugar-foto .foto-miniatura { height: auto; border: 0; border-radius: 16px 16px 0 0; }
+.recuerdos-lugar-foto .foto-miniatura img { object-fit: contain; }
+.recuerdos-lugar-foto .recuerdo-sin-imagen { width: 100%; padding: 14px; text-align: center; }
+.recuerdos-lugar-detalle {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 13px 15px;
+  border-top: 1px solid var(--rute-line);
+}
+.recuerdos-lugar-detalle p { margin: 0; font-size: .85rem; overflow-wrap: anywhere; }
+.recuerdos-lugar-detalle .boton { margin-top: auto; max-width: 100%; text-align: center; white-space: normal; }
+@media (max-width: 480px) { .recuerdos-lugar-grupo .recuerdos-galeria { grid-template-columns: 1fr; } }
+
+.foto-lugar select { width: 100%; padding: .6rem; }

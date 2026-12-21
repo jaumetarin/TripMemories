@@ -128,6 +128,11 @@ export function BuscadorAlojamientos({
     input.current?.focus()
   }
 
+  useEffect(() => {
+    if (!mostrarLista || indiceActivo < 0) return
+    document.getElementById(`${id}-opcion-${indiceActivo}`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [mostrarLista, indiceActivo, id])
+
   function manejarTeclado(evento: KeyboardEvent<HTMLInputElement>) {
     if (evento.nativeEvent.isComposing) return
 
@@ -166,7 +171,7 @@ export function BuscadorAlojamientos({
   } else if (puedeBuscar && alojamientos.length === 0) {
     mensaje = 'No encontramos coincidencias. Prueba con otro nombre o dirección.'
   } else if (alojamientos.length > 0) {
-    mensaje = `${alojamientos.length} sugerencias. Selecciona una ubicación.`
+    mensaje = `${alojamientos.length} sugerencias. Usa las flechas arriba y abajo y pulsa Intro para seleccionar; Escape cierra la lista.`
   }
 
   return (

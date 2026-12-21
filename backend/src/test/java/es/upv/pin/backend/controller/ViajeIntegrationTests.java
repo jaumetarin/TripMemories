@@ -40,6 +40,7 @@ class ViajeIntegrationTests extends PostgresTest {
     @Autowired ObjectMapper json;
     @Autowired PasswordEncoder contrasenas;
     @Autowired ViajeService escritura;
+    @Autowired ActivarVersionService activacion;
     @Autowired ConsultaViajeService consultas;
     @Autowired ViajeRepository repositorio;
     @MockitoBean GeneracionItinerarioService generador;
@@ -80,6 +81,701 @@ class ViajeIntegrationTests extends PostgresTest {
                     .andExpect(status().isNotFound());
         for (String ruta : List.of("/api/candidatos/turisticos", "/api/candidatos/gastronomicos"))
             mvc.perform(get(ruta).session(sesion)).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void activaVersionAnteriorSinCrearOtraYConservaSusActividades() throws Exception {
+        UUID viaje = escritura.guardarNuevo(
+                usuario,
+                new GuardarViajeDto("Viaje original"),
+                configuracion,
+                plan
+        );
+
+        var original = abrir(viaje);
+        UUID versionOriginal = repositorio.listarVersionesPropias(
+                usuario,
+                viaje
+        ).getFirst().id();
+
+        escritura.actualizar(
+                usuario,
+                viaje,
+                new ActualizarViajeDto("Viaje actualizado", 1L),
+                conDistancia(4.0),
+                plan("Actualizado")
+        );
+
+        mvc.perform(post("/api/viajes/" + viaje
+                        + "/versiones/" + versionOriginal + "/activar")
+                        .session(sesion)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(
+                                Map.of("revision", 2L)
+                        )))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.id").value(viaje.toString()))
+                .andExpect(jsonPath("$.revision").value(3));
+
+        var recuperado = abrir(viaje);
+
+        assertEquals(original.configuracion(), recuperado.configuracion());
+        assertEquals(original.itinerario(), recuperado.itinerario());
+        assertEquals(original.actividades(), recuperado.actividades());
+        assertEquals("Viaje actualizado", recuperado.resumen().titulo());
+        assertEquals(3L, recuperado.resumen().revision());
+        assertEquals(2, versiones(viaje));
+
+        var historial = repositorio.listarVersionesPropias(usuario, viaje);
+        var activas = historial.stream()
+                .filter(ResumenVersionItinerarioDto::actual)
+                .toList();
+
+        assertEquals(1, activas.size());
+        assertEquals(versionOriginal, activas.getFirst().id());
+        verifyNoInteractions(generador);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "SIN_SESION, 401, SESION_REQUERIDA",
+            "SIN_TOKEN, 403, CSRF_INVALIDO",
+            "TOKEN_INCORRECTO, 403, CSRF_INVALIDO"
+    })
+    void activacionExigeSesionYCsrfSinModificarElViaje(
+            String escenario,
+            int estadoEsperado,
+            String codigoEsperado
+    ) throws Exception {
+        UUID viaje = escritura.guardarNuevo(
+                usuario,
+                new GuardarViajeDto("Viaje original"),
+                configuracion,
+                plan
+        );
+
+        UUID versionOriginal = repositorio.listarVersionesPropias(
+                usuario,
+                viaje
+        ).getFirst().id();
+
+        escritura.actualizar(
+                usuario,
+                viaje,
+                new ActualizarViajeDto("Viaje actualizado", 1L),
+                conDistancia(4.0),
+                plan("Actualizado")
+        );
+
+        var anterior = abrir(viaje);
+        var historialAnterior = repositorio.listarVersionesPropias(
+                usuario,
+                viaje
+        );
+
+        var peticion = post("/api/viajes/" + viaje
+                + "/versiones/" + versionOriginal + "/activar")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(
+                        new ActivarVersionDto(2L)
+                ));
+
+        switch (escenario) {
+            case "SIN_SESION" -> peticion.with(csrf());
+            case "SIN_TOKEN" -> peticion.session(sesion);
+            case "TOKEN_INCORRECTO" -> peticion
+                    .session(sesion)
+                    .header("X-CSRF-TOKEN", "token-invalido");
+            default -> throw new IllegalArgumentException(
+                    "Escenario desconocido"
+            );
+        }
+
+        mvc.perform(peticion)
+                .andExpect(status().is(estadoEsperado))
+                .andExpect(jsonPath("$.codigo").value(codigoEsperado));
+
+        assertEquals(anterior, abrir(viaje));
+        assertEquals(
+                historialAnterior,
+                repositorio.listarVersionesPropias(usuario, viaje)
+        );
+        assertEquals(2, versiones(viaje));
+        verifyNoInteractions(generador);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "OTRA_CUENTA, 404, VIAJE_NO_ENCONTRADO",
+            "REVISION_ANTIGUA, 409, REVISION_DESACTUALIZADA"
+    })
+    void activacionRechazaCuentaAjenaORevisionDesactualizada(
+            String escenario,
+            int estadoEsperado,
+            String codigoEsperado
+    ) throws Exception {
+        UUID viaje = escritura.guardarNuevo(
+                usuario,
+                new GuardarViajeDto("Viaje original"),
+                configuracion,
+                plan
+        );
+
+        UUID versionOriginal = repositorio.listarVersionesPropias(
+                usuario,
+                viaje
+        ).getFirst().id();
+
+        escritura.actualizar(
+                usuario,
+                viaje,
+                new ActualizarViajeDto("Viaje actualizado", 1L),
+                conDistancia(4.0),
+                plan("Actualizado")
+        );
+
+        var anterior = abrir(viaje);
+        var historialAnterior = repositorio.listarVersionesPropias(
+                usuario,
+                viaje
+        );
+
+        var sesionPeticion = escenario.equals("OTRA_CUENTA")
+                ? crearSesionDeOtraCuenta()
+                : sesion;
+
+        long revisionEnviada = escenario.equals("REVISION_ANTIGUA")
+                ? 1L
+                : 2L;
+
+        mvc.perform(post("/api/viajes/" + viaje
+                        + "/versiones/" + versionOriginal + "/activar")
+                        .session(sesionPeticion)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(
+                                new ActivarVersionDto(revisionEnviada)
+                        )))
+                .andExpect(status().is(estadoEsperado))
+                .andExpect(jsonPath("$.codigo").value(codigoEsperado));
+
+        assertEquals(anterior, abrir(viaje));
+        assertEquals(
+                historialAnterior,
+                repositorio.listarVersionesPropias(usuario, viaje)
+        );
+        assertEquals(2, versiones(viaje));
+        verifyNoInteractions(generador);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "VERSION_INEXISTENTE, 404, VIAJE_NO_ENCONTRADO",
+            "OTRO_VIAJE, 404, VIAJE_NO_ENCONTRADO",
+            "FORMATO_INCOMPATIBLE, 409, RESULTADO_NO_DISPONIBLE"
+    })
+    void activacionRechazaVersionesInvalidasSinModificarLosViajes(
+            String escenario,
+            int estadoEsperado,
+            String codigoEsperado
+    ) throws Exception {
+        UUID viaje = escritura.guardarNuevo(
+                usuario,
+                new GuardarViajeDto("Viaje original"),
+                configuracion,
+                plan
+        );
+
+        UUID versionOriginal = repositorio.listarVersionesPropias(
+                usuario,
+                viaje
+        ).getFirst().id();
+
+        escritura.actualizar(
+                usuario,
+                viaje,
+                new ActualizarViajeDto("Viaje actualizado", 1L),
+                conDistancia(4.0),
+                plan("Actualizado")
+        );
+
+        UUID otroViaje = escritura.guardarNuevo(
+                usuario,
+                new GuardarViajeDto("Otro viaje"),
+                configuracion,
+                plan
+        );
+
+        UUID versionSolicitada = switch (escenario) {
+            case "VERSION_INEXISTENTE" -> UUID.randomUUID();
+            case "OTRO_VIAJE" -> repositorio.listarVersionesPropias(
+                    usuario,
+                    otroViaje
+            ).getFirst().id();
+            case "FORMATO_INCOMPATIBLE" -> {
+                jdbc.sql("UPDATE itinerario SET formato = 99 WHERE id = :id")
+                        .param("id", versionOriginal)
+                        .update();
+                yield versionOriginal;
+            }
+            default -> throw new IllegalArgumentException(
+                    "Escenario desconocido"
+            );
+        };
+
+        var anterior = abrir(viaje);
+        var otroAnterior = abrir(otroViaje);
+        var historialAnterior = repositorio.listarVersionesPropias(
+                usuario,
+                viaje
+        );
+
+        mvc.perform(post("/api/viajes/" + viaje
+                        + "/versiones/" + versionSolicitada + "/activar")
+                        .session(sesion)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(
+                                new ActivarVersionDto(2L)
+                        )))
+                .andExpect(status().is(estadoEsperado))
+                .andExpect(jsonPath("$.codigo").value(codigoEsperado));
+
+        assertEquals(anterior, abrir(viaje));
+        assertEquals(otroAnterior, abrir(otroViaje));
+        assertEquals(
+                historialAnterior,
+                repositorio.listarVersionesPropias(usuario, viaje)
+        );
+        assertEquals(2, versiones(viaje));
+        assertEquals(1, versiones(otroViaje));
+        verifyNoInteractions(generador);
+    }
+
+    @Test
+    void activarLaVersionActualNoCambiaElViaje() throws Exception {
+        UUID viaje = escritura.guardarNuevo(
+                usuario,
+                new GuardarViajeDto("Viaje original"),
+                configuracion,
+                plan
+        );
+
+        var original = abrir(viaje);
+        var historialOriginal = repositorio.listarVersionesPropias(
+                usuario,
+                viaje
+        );
+        UUID versionActual = historialOriginal.getFirst().id();
+
+        for (int intento = 0; intento < 2; intento++) {
+            mvc.perform(post("/api/viajes/" + viaje
+                            + "/versiones/" + versionActual + "/activar")
+                            .session(sesion)
+                            .with(csrf())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(json.writeValueAsString(
+                                    new ActivarVersionDto(1L)
+                            )))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.revision").value(1));
+        }
+
+        assertEquals(original, abrir(viaje));
+        assertEquals(
+                historialOriginal,
+                repositorio.listarVersionesPropias(usuario, viaje)
+        );
+        assertEquals(1, versiones(viaje));
+        verifyNoInteractions(generador);
+    }
+
+    @Test
+    void dosActivacionesSimultaneasSoloConfirmanUnaRevision() throws Exception {
+        UUID viaje = escritura.guardarNuevo(
+                usuario,
+                new GuardarViajeDto("Viaje original"),
+                configuracion,
+                plan
+        );
+
+        UUID primera = repositorio.listarVersionesPropias(
+                usuario, viaje
+        ).getFirst().id();
+
+        escritura.actualizar(
+                usuario, viaje,
+                new ActualizarViajeDto("Segunda versión", 1L),
+                conDistancia(4.0),
+                plan("Segunda")
+        );
+
+        UUID segunda = repositorio.listarVersionesPropias(
+                usuario, viaje
+        ).getFirst().id();
+
+        escritura.actualizar(
+                usuario, viaje,
+                new ActualizarViajeDto("Tercera versión", 2L),
+                conDistancia(5.0),
+                plan("Tercera")
+        );
+
+        var preparados = new CountDownLatch(2);
+        var empezar = new CountDownLatch(1);
+
+        try (var hilos = Executors.newFixedThreadPool(2)) {
+            var tareas = new ArrayList<Future<Boolean>>();
+
+            for (UUID version : List.of(primera, segunda)) {
+                tareas.add(hilos.submit(() -> {
+                    preparados.countDown();
+
+                    if (!empezar.await(5, TimeUnit.SECONDS)) {
+                        throw new IllegalStateException(
+                                "No se ha iniciado la prueba concurrente."
+                        );
+                    }
+
+                    try {
+                        activacion.activar(
+                                usuario, viaje, version,
+                                new ActivarVersionDto(3L)
+                        );
+                        return true;
+                    } catch (RevisionViajeException esperado) {
+                        return false;
+                    }
+                }));
+            }
+
+            assertTrue(preparados.await(5, TimeUnit.SECONDS));
+            empezar.countDown();
+
+            int confirmadas = 0;
+
+            for (var tarea : tareas) {
+                if (tarea.get(15, TimeUnit.SECONDS)) confirmadas++;
+            }
+
+            assertEquals(1, confirmadas);
+        }
+
+        var historial = repositorio.listarVersionesPropias(usuario, viaje);
+        var activas = historial.stream()
+                .filter(ResumenVersionItinerarioDto::actual)
+                .toList();
+
+        assertEquals(1, activas.size());
+        assertTrue(Set.of(primera, segunda).contains(activas.getFirst().id()));
+        assertEquals(3, versiones(viaje));
+
+        var actual = abrir(viaje);
+        var elegida = consultas.recuperarVersion(
+                usuario,
+                viaje,
+                activas.getFirst().id()
+        );
+
+        assertEquals(4L, actual.resumen().revision());
+        assertEquals(elegida.configuracion(), actual.configuracion());
+        assertEquals(elegida.itinerario(), actual.itinerario());
+        verifyNoInteractions(generador);
+    }
+
+    @Test
+    void listaVersionesEnOrdenSinCambiarElItinerarioActivo() throws Exception {
+        UUID viaje = escritura.guardarNuevo(
+                usuario,
+                new GuardarViajeDto("Viaje original"),
+                configuracion,
+                plan
+        );
+
+        escritura.actualizar(
+                usuario,
+                viaje,
+                new ActualizarViajeDto("Viaje actualizado", 1L),
+                conDistancia(4.0),
+                plan("Actualizado")
+        );
+
+        var antesDeConsultar = abrir(viaje);
+
+        mvc.perform(get("/api/viajes/" + viaje + "/versiones")
+                        .session(sesion))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].id").isNotEmpty())
+                .andExpect(jsonPath("$[0].version").value(2))
+                .andExpect(jsonPath("$[0].actual").value(true))
+                .andExpect(jsonPath("$[1].id").isNotEmpty())
+                .andExpect(jsonPath("$[1].version").value(1))
+                .andExpect(jsonPath("$[1].actual").value(false));
+
+        assertEquals(antesDeConsultar, abrir(viaje));
+        assertEquals(2, versiones(viaje));
+
+        verifyNoInteractions(generador);
+    }
+
+    @Test
+    void historialRequiereSesion() throws Exception {
+        UUID viaje = escritura.guardarNuevo(
+                usuario,
+                new GuardarViajeDto("Viaje privado"),
+                configuracion,
+                plan
+        );
+
+        var original = abrir(viaje);
+
+        mvc.perform(get("/api/viajes/" + viaje + "/versiones"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.codigo").value("SESION_REQUERIDA"));
+
+        assertEquals(original, abrir(viaje));
+        assertEquals(1, versiones(viaje));
+
+        verifyNoInteractions(generador);
+    }
+
+    @Test
+    void otraCuentaNoPuedeConsultarHistorialAjeno() throws Exception {
+        UUID viaje = escritura.guardarNuevo(
+                usuario,
+                new GuardarViajeDto("Viaje privado"),
+                configuracion,
+                plan
+        );
+
+        var original = abrir(viaje);
+        var otraSesion = crearSesionDeOtraCuenta();
+
+        String respuestaAjena = mvc.perform(
+                        get("/api/viajes/" + viaje + "/versiones")
+                                .session(otraSesion))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.codigo").value("VIAJE_NO_ENCONTRADO"))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        String respuestaInexistente = mvc.perform(
+                        get("/api/viajes/" + UUID.randomUUID() + "/versiones")
+                                .session(otraSesion))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.codigo").value("VIAJE_NO_ENCONTRADO"))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        assertEquals(respuestaInexistente, respuestaAjena);
+        assertEquals(original, abrir(viaje));
+        assertEquals(1, versiones(viaje));
+
+        verifyNoInteractions(generador);
+    }
+
+    @Test
+    void consultaVersionAntiguaSinCambiarLaActiva() throws Exception {
+        UUID viaje = escritura.guardarNuevo(
+                usuario,
+                new GuardarViajeDto("Viaje original"),
+                configuracion,
+                plan
+        );
+
+        var original = abrir(viaje);
+        UUID versionOriginal = repositorio.listarVersionesPropias(
+                usuario,
+                viaje
+        ).getFirst().id();
+
+        escritura.actualizar(
+                usuario,
+                viaje,
+                new ActualizarViajeDto("Viaje actualizado", 1L),
+                conDistancia(4.0),
+                plan("Actualizado")
+        );
+
+        var actual = abrir(viaje);
+
+        var respuesta = mvc.perform(
+                        get("/api/viajes/" + viaje
+                                + "/versiones/" + versionOriginal)
+                                .session(sesion))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.viajeId").value(viaje.toString()))
+                .andExpect(jsonPath("$.resumen.id")
+                        .value(versionOriginal.toString()))
+                .andExpect(jsonPath("$.resumen.version").value(1))
+                .andExpect(jsonPath("$.resumen.actual").value(false))
+                .andReturn();
+
+        var historica = json.readValue(
+                respuesta.getResponse().getContentAsString(),
+                VersionItinerarioDto.class
+        );
+
+        assertEquals(original.configuracion(), historica.configuracion());
+        assertEquals(original.itinerario(), historica.itinerario());
+        assertEquals(actual, abrir(viaje));
+        assertEquals(2, versiones(viaje));
+
+        verifyNoInteractions(generador);
+    }
+
+    @Test
+    void consultaDeVersionRequiereSesion() throws Exception {
+        UUID viaje = escritura.guardarNuevo(
+                usuario,
+                new GuardarViajeDto("Viaje privado"),
+                configuracion,
+                plan
+        );
+
+        UUID versionId = repositorio.listarVersionesPropias(
+                usuario,
+                viaje
+        ).getFirst().id();
+
+        var original = abrir(viaje);
+
+        mvc.perform(get("/api/viajes/" + viaje + "/versiones/" + versionId))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.codigo").value("SESION_REQUERIDA"));
+
+        assertEquals(original, abrir(viaje));
+        assertEquals(1, versiones(viaje));
+
+        verifyNoInteractions(generador);
+    }
+
+    @Test
+    void versionAjenaODeOtroViajeNoEsAccesible() throws Exception {
+        UUID viaje = escritura.guardarNuevo(
+                usuario,
+                new GuardarViajeDto("Primer viaje"),
+                configuracion,
+                plan
+        );
+
+        UUID otroViaje = escritura.guardarNuevo(
+                usuario,
+                new GuardarViajeDto("Segundo viaje"),
+                configuracion,
+                plan
+        );
+
+        UUID versionId = repositorio.listarVersionesPropias(
+                usuario,
+                viaje
+        ).getFirst().id();
+
+        var original = abrir(viaje);
+        var otroOriginal = abrir(otroViaje);
+        var otraSesion = crearSesionDeOtraCuenta();
+
+        String respuestaAjena = mvc.perform(
+                        get("/api/viajes/" + viaje + "/versiones/" + versionId)
+                                .session(otraSesion))
+                .andExpect(status().isNotFound())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        String respuestaOtroViaje = mvc.perform(
+                        get("/api/viajes/" + otroViaje + "/versiones/" + versionId)
+                                .session(sesion))
+                .andExpect(status().isNotFound())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        assertEquals(respuestaAjena, respuestaOtroViaje);
+        assertEquals(original, abrir(viaje));
+        assertEquals(otroOriginal, abrir(otroViaje));
+        assertEquals(1, versiones(viaje));
+        assertEquals(1, versiones(otroViaje));
+
+        verifyNoInteractions(generador);
+    }
+
+    @Test
+    void versionInexistenteDevuelve404SinModificarElViaje() throws Exception {
+        UUID viaje = escritura.guardarNuevo(
+                usuario,
+                new GuardarViajeDto("Viaje original"),
+                configuracion,
+                plan
+        );
+
+        var original = abrir(viaje);
+
+        mvc.perform(get("/api/viajes/" + viaje
+                        + "/versiones/" + UUID.randomUUID())
+                        .session(sesion))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.codigo").value("VIAJE_NO_ENCONTRADO"));
+
+        assertEquals(original, abrir(viaje));
+        assertEquals(1, versiones(viaje));
+
+        verifyNoInteractions(generador);
+    }
+
+    @Test
+    void versionConFormatoIncompatibleNoAlteraLaActiva() throws Exception {
+        UUID viaje = escritura.guardarNuevo(
+                usuario,
+                new GuardarViajeDto("Viaje original"),
+                configuracion,
+                plan
+        );
+
+        UUID versionAntigua = repositorio.listarVersionesPropias(
+                usuario,
+                viaje
+        ).getFirst().id();
+
+        escritura.actualizar(
+                usuario,
+                viaje,
+                new ActualizarViajeDto("Viaje actualizado", 1L),
+                conDistancia(4.0),
+                plan("Actualizado")
+        );
+
+        var activaAntes = abrir(viaje);
+
+        jdbc.sql("UPDATE itinerario SET formato = 99 WHERE id = :id")
+                .param("id", versionAntigua)
+                .update();
+
+        mvc.perform(get("/api/viajes/" + viaje
+                        + "/versiones/" + versionAntigua)
+                        .session(sesion))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.codigo")
+                        .value("RESULTADO_NO_DISPONIBLE"));
+
+        assertEquals(activaAntes, abrir(viaje));
+        assertEquals(2, versiones(viaje));
+        assertEquals(
+                99,
+                jdbc.sql("SELECT formato FROM itinerario WHERE id = :id")
+                        .param("id", versionAntigua)
+                        .query(Integer.class)
+                        .single()
+        );
+
+        verifyNoInteractions(generador);
     }
 
     @Test

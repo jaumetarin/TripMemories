@@ -15,7 +15,8 @@ class ControlGeneracionServiceTests {
     private final CuotaGeneracionService cuota = mock(CuotaGeneracionService.class);
     private final ConfiguracionItinerarioService configuraciones = new ConfiguracionItinerarioService(
         new FechaHoraService(Clock.fixed(Instant.parse("2026-01-01T12:00:00Z"), ZoneOffset.UTC)), new PreferenciasService());
-    private final ControlGeneracionService control = new ControlGeneracionService(generacion, configuraciones, cuota, 15);
+    private final ControlGeneracionService control = new ControlGeneracionService(generacion, configuraciones, cuota,
+            mock(MetricaUsoService.class), 15);
     private final MockHttpSession sesion = new MockHttpSession();
     private final UUID usuario = UUID.randomUUID();
     private ConfiguracionItinerarioDto viaje(String alojamiento) {

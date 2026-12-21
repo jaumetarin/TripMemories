@@ -3,11 +3,13 @@ package es.upv.pin.backend.service;
 import java.io.IOException;
 import java.nio.file.*;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Component;
 
 @Component
+@ConditionalOnProperty(name = "fotos.proveedor", havingValue = "local", matchIfMissing = true)
 public class AlmacenamientoFotosLocal implements AlmacenamientoFotos {
     private final Path raiz;
     public AlmacenamientoFotosLocal(@Value("${fotos.directorio}") String directorio) {

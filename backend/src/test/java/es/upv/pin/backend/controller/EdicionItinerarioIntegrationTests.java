@@ -495,6 +495,82 @@ class EdicionItinerarioIntegrationTests extends PostgresTest {
         return json.readValue(resultado.getResponse().getContentAsString(), TrazadosDiaDto.class);
     }
 
+    @Test
+    void consultaTrazadosDeVersionAnteriorSinModificarLaActual() throws Exception {
+        geometriaDisponible();
+
+        var originales = trazados(
+                "/api/viajes/" + viaje + "/trazados",
+                1
+        );
+        UUID versionOriginal = consultas.listarVersiones(
+                usuario,
+                viaje
+        ).getFirst().id();
+
+        escritura.actualizar(
+                usuario,
+                viaje,
+                new ActualizarViajeDto("Viaje actualizado", 1L),
+                config,
+                plan
+        );
+
+        var actual = abrir();
+        assertTrue(actual.itinerario().trazados().isEmpty());
+
+        clearInvocations(cliente);
+
+        var respuesta = mvc.perform(
+                        get("/api/viajes/" + viaje
+                                + "/versiones/" + versionOriginal
+                                + "/trazados")
+                                .param("dia", fecha.toString())
+                                .session(sesion))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andReturn();
+
+        var historicos = json.readValue(
+                respuesta.getResponse().getContentAsString(),
+                TrazadosDiaDto.class
+        );
+
+        assertEquals(2, historicos.tramos().size());
+        assertEquals(originales, historicos);
+        assertEquals(actual, abrir());
+        assertEquals(2, versiones());
+        verifyNoInteractions(cliente);
+    }
+
+    @Test
+    void trazadosDeVersionRequierenSesionYPropietario() throws Exception {
+        UUID versionId = consultas.listarVersiones(
+                usuario,
+                viaje
+        ).getFirst().id();
+        String ruta = "/api/viajes/" + viaje
+                + "/versiones/" + versionId + "/trazados";
+        var anterior = abrir();
+
+        mvc.perform(get(ruta)
+                        .param("dia", fecha.toString()))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.codigo").value("SESION_REQUERIDA"));
+
+        var otraSesion = entrar(crearUsuario() + "@example.test");
+
+        mvc.perform(get(ruta)
+                        .param("dia", fecha.toString())
+                        .session(otraSesion))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.codigo").value("VIAJE_NO_ENCONTRADO"));
+
+        assertEquals(anterior, abrir());
+        assertEquals(1, versiones());
+        verifyNoInteractions(cliente);
+    }
+
     @Test void guardaTrazadosYLosRecuperaEnOtraSesionSinCambiarLaRevisionNiElPlan() throws Exception {
         geometriaDisponible();
         var antes = abrir();
@@ -584,6 +660,316 @@ class EdicionItinerarioIntegrationTests extends PostgresTest {
         guardar(cambio, false).andExpect(status().isOk());
         assertEquals(TrazadosService.disponibles(nuevos), abrir().itinerario().trazados());
         verify(cliente, times(4)).calcularGeometria(any(), any());
+    }
+    // UT37 · Escenario 1: los obligatorios impiden reducir el ritmo.
+    @Test void varianteRelajadaConSoloObligatoriosExplicaLaLimitacionSinTocarNada() throws Exception {
+        var obligatoria = new ConfiguracionItinerarioDto(config.destino(), config.disponibilidad(), "", config.preferencias(),
+                config.ritmo(), null, List.of(new SeleccionLugarDto(a.lugar(), EstadoLugar.OBLIGATORIO),
+                        new SeleccionLugarDto(b.lugar(), EstadoLugar.OBLIGATORIO)));
+        viaje = escritura.guardarNuevo(usuario, new GuardarViajeDto("Solo obligatorios"), obligatoria, plan);
+        var anterior = abrir();
+
+        var variante = relajar();
+
+        assertFalse(variante.viable());
+        assertNull(variante.propuesta());
+        assertTrue(variante.retiradas().isEmpty());
+        assertTrue(variante.explicacion().contains("No se consigue una variante más relajada viable"));
+        assertTrue(variante.motivos().stream().anyMatch(m -> m.contains("Museo Alfa") && m.contains("obligatorias")));
+        assertEquals(List.of("Museo Alfa", "Museo Beta"), variante.obligatoriosConservados());
+        assertEquals(anterior, abrir());
+        assertEquals(1, versiones());
+    }
+
+    @Test void varianteRelajadaNoVaciaUnDiaConUnaSolaVisita() throws Exception {
+        var bloques = List.of(traslado("referencia:inicio", "b", 10, 0, 10, 10), visita(b, 10, 10, 11, 10),
+                simple(TipoBloqueItinerario.TIEMPO_LIBRE, 11, 10, 13, 0), simple(TipoBloqueItinerario.COMIDA, 13, 0, 15, 0),
+                simple(TipoBloqueItinerario.TIEMPO_LIBRE, 15, 0, 18, 0));
+        var unaVisita = new ItinerarioGeneradoDto(List.of(new DiaItinerarioDto(fecha, fecha.atTime(10, 0), fecha.atTime(18, 0), bloques)),
+                List.of(), false, 6, 6, plan.candidatos(), false);
+        viaje = escritura.guardarNuevo(usuario, new GuardarViajeDto("Una visita"), config, unaVisita);
+
+        var variante = relajar();
+
+        assertFalse(variante.viable());
+        assertTrue(variante.motivos().stream().anyMatch(m -> m.contains("solo tiene una visita")));
+        assertEquals(1, versiones());
+    }
+
+    // UT37 · Escenario 2: hay opcionales que pueden retirarse; se guarda como versión nueva y el original se conserva.
+    @Test void varianteRelajadaReduceDensidadAmpliaDescansosYConservaElOriginal() throws Exception {
+        var anterior = abrir();
+
+        var variante = relajar();
+
+        assertTrue(variante.viable(), variante.explicacion() + " " + variante.motivos());
+        assertEquals(anterior, abrir()); // Solicitar la variante no guarda nada.
+        assertEquals(1, variante.retiradas().size());
+        assertEquals("b", variante.retiradas().getFirst().lugarId());
+        assertNull(variante.retiradas().getFirst().prioridad());
+        assertEquals(List.of("a"), ids(variante.propuesta().propuesta().itinerario()));
+        var dia = variante.dias().getFirst();
+        assertEquals(2, dia.visitasOriginal());
+        assertEquals(1, dia.visitasVariante());
+        assertTrue(dia.minutosDescansoVariante() > dia.minutosDescansoOriginal());
+        assertEquals(20, variante.ritmoVariante().margenMinutos());
+        assertEquals(25, variante.ritmoVariante().descansoDuracionMinutos());
+        assertTrue(variante.propuesta().propuesta().puedeGuardar());
+
+        guardar(variante.propuesta(), true).andExpect(status().isOk()).andExpect(jsonPath("$.revision").value(2));
+
+        assertEquals(List.of("a"), ids(abrir().itinerario()));
+        assertEquals(20, abrir().configuracion().ritmo().margenMinutos());
+        assertEquals(2, versiones());
+        mvc.perform(get("/api/viajes/" + viaje + "/versiones").session(sesion))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].version").value(2))
+                .andExpect(jsonPath("$[0].actual").value(true))
+                .andExpect(jsonPath("$[0].etiqueta").value("Variante relajada"))
+                .andExpect(jsonPath("$[1].version").value(1))
+                .andExpect(jsonPath("$[1].etiqueta").doesNotExist());
+        String original = jdbc.sql("SELECT id::text FROM itinerario WHERE viaje_id=:id AND version=1")
+                .param("id", viaje).query(String.class).single();
+        assertEquals(List.of("a", "b"), ids(consultas.recuperarVersion(usuario, viaje, UUID.fromString(original)).itinerario()));
+    }
+
+    @Test void varianteRelajadaSoloRetiraUnaPreferidaSiNoHayOtraOpcionYLoAvisa() throws Exception {
+        var prioridades = new ConfiguracionItinerarioDto(config.destino(), config.disponibilidad(), "", config.preferencias(),
+                config.ritmo(), null, List.of(new SeleccionLugarDto(a.lugar(), EstadoLugar.OBLIGATORIO),
+                        new SeleccionLugarDto(b.lugar(), EstadoLugar.PREFERIDO)));
+        viaje = escritura.guardarNuevo(usuario, new GuardarViajeDto("Con preferida"), prioridades, plan);
+
+        var variante = relajar();
+
+        assertTrue(variante.viable(), variante.explicacion() + " " + variante.motivos());
+        assertEquals(EstadoLugar.PREFERIDO, variante.retiradas().getFirst().prioridad());
+        assertTrue(variante.explicacion().contains("preferida"));
+        assertEquals(List.of("a"), ids(variante.propuesta().propuesta().itinerario()));
+        assertEquals(List.of("Museo Alfa"), variante.obligatoriosConservados());
+    }
+
+    // UT38 · Escenario 2: hay un recorrido mejorable. Se compara con la misma magnitud (metros de los traslados).
+    @Test void menosDesplazamientosReduceElRecorridoSinRomperRestriccionesYConservaElOriginal() throws Exception {
+        var cerca = candidato("cerca", "Torre Cercana", "24/7", 39.471, -0.370, CostLevel.FREE);
+        var lejos = candidato("lejos2", "Mirador Lejano", "24/7", 39.488, -0.370, CostLevel.FREE);
+        var vecino = candidato("vecino", "Museo Vecino", "24/7", 39.472, -0.370, CostLevel.FREE);
+        var obligatoria = new ConfiguracionItinerarioDto(config.destino(), config.disponibilidad(), "", config.preferencias(),
+                config.ritmo(), null, List.of(new SeleccionLugarDto(lejos.lugar(), EstadoLugar.OBLIGATORIO)));
+        viaje = escritura.guardarNuevo(usuario, new GuardarViajeDto("Zigzag"), obligatoria, planDistancias(cerca, lejos, vecino));
+        rutasPorDistancia();
+        var anterior = abrir();
+        double inicial = metros(anterior.itinerario());
+
+        var variante = menosDesplazamientos();
+
+        assertTrue(variante.viable(), variante.explicacion() + " " + variante.motivos());
+        assertEquals(anterior, abrir()); // Solicitar la variante no guarda nada.
+        assertEquals(inicial, variante.metrosOriginal(), 0.01);
+        var propuesta = variante.propuesta().propuesta();
+        double sumada = metros(propuesta.itinerario());
+        assertEquals(sumada, variante.metrosVariante(), 0.01);
+        assertTrue(sumada < inicial, sumada + " >= " + inicial);
+        assertEquals(inicial - sumada, variante.ahorroMetros(), 0.01);
+        assertTrue(CriteriosMenosDesplazamientos.mejoraSuficiente(inicial, sumada));
+        assertEquals(List.of("cerca", "vecino", "lejos2"), ids(propuesta.itinerario()));
+        assertTrue(propuesta.puedeGuardar());
+        assertTrue(propuesta.incidencias().stream().noneMatch(i -> i.nivel() == IncidenciaEdicionDto.Nivel.CONFLICTO));
+        assertEquals(List.of("Mirador Lejano"), variante.obligatoriosConservados());
+        assertTrue(variante.dias().getFirst().ordenCambiado());
+        assertTrue(variante.explicacion().contains("menos"));
+
+        guardar(variante.propuesta(), true).andExpect(status().isOk()).andExpect(jsonPath("$.revision").value(2));
+
+        assertEquals(List.of("cerca", "vecino", "lejos2"), ids(abrir().itinerario()));
+        assertEquals(sumada, metros(abrir().itinerario()), 0.01);
+        assertEquals(2, versiones());
+        mvc.perform(get("/api/viajes/" + viaje + "/versiones").session(sesion))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].etiqueta").value("Menos desplazamientos"))
+                .andExpect(jsonPath("$[1].etiqueta").doesNotExist());
+        String original = jdbc.sql("SELECT id::text FROM itinerario WHERE viaje_id=:id AND version=1")
+                .param("id", viaje).query(String.class).single();
+        assertEquals(List.of("cerca", "lejos2", "vecino"),
+                ids(consultas.recuperarVersion(usuario, viaje, UUID.fromString(original)).itinerario()));
+    }
+
+    // UT38: todas las rutas de un día se piden en una sola consulta, para no superar el límite por minuto del proveedor.
+    @Test void menosDesplazamientosPideLasRutasDeCadaDiaEnUnaSolaConsulta() throws Exception {
+        var cerca = candidato("cerca", "Torre Cercana", "24/7", 39.471, -0.370, CostLevel.FREE);
+        var lejos = candidato("lejos2", "Mirador Lejano", "24/7", 39.488, -0.370, CostLevel.FREE);
+        var vecino = candidato("vecino", "Museo Vecino", "24/7", 39.472, -0.370, CostLevel.FREE);
+        viaje = escritura.guardarNuevo(usuario, new GuardarViajeDto("Una consulta"), config, planDistancias(cerca, lejos, vecino));
+        when(cliente.calcularMatriz(anyList())).thenAnswer(invocacion -> {
+            List<PuntoRutaDto> puntos = invocacion.getArgument(0);
+            var distancias = puntos.stream().map(o -> puntos.stream()
+                    .map(d -> calle(o.latitud(), o.longitud(), d.latitud(), d.longitud())).toList()).toList();
+            return new RespuestaMatrizOrsDto(distancias, distancias.stream().map(f -> f.stream().map(m -> m / 1.2).toList()).toList());
+        });
+
+        var variante = menosDesplazamientos();
+
+        assertTrue(variante.viable(), variante.explicacion() + " " + variante.motivos());
+        assertEquals(List.of("cerca", "vecino", "lejos2"), ids(variante.propuesta().propuesta().itinerario()));
+        verify(cliente, times(1)).calcularMatriz(anyList());
+        verify(cliente, never()).calcularDesde(any(), anyList());
+    }
+
+    // UT38 · Escenario 1: el orden ya es el más cercano; no se anuncia ninguna reducción.
+    @Test void menosDesplazamientosSinMejoraExplicaYMantieneElOriginal() throws Exception {
+        var cerca = candidato("cerca", "Torre Cercana", "24/7", 39.471, -0.370, CostLevel.FREE);
+        var vecino = candidato("vecino", "Museo Vecino", "24/7", 39.472, -0.370, CostLevel.FREE);
+        var lejos = candidato("lejos2", "Mirador Lejano", "24/7", 39.488, -0.370, CostLevel.FREE);
+        viaje = escritura.guardarNuevo(usuario, new GuardarViajeDto("Ya ordenado"), config, planDistancias(cerca, vecino, lejos));
+        rutasPorDistancia();
+        var anterior = abrir();
+
+        var variante = menosDesplazamientos();
+
+        assertSinReduccion(variante, anterior);
+        assertTrue(variante.motivos().stream().anyMatch(m -> m.contains("ya sigue el orden más cercano")), variante.motivos().toString());
+        verifyNoInteractions(cliente);
+    }
+
+    // UT38 · Escenario 1: acortar el recorrido incumpliría el horario de un obligatorio.
+    @Test void menosDesplazamientosNoRompeElHorarioDeUnObligatorio() throws Exception {
+        var lejos = candidato("lejos2", "Mirador Lejano", "Mo 10:00-12:00", 39.488, -0.370, CostLevel.FREE);
+        var cerca = candidato("cerca", "Torre Cercana", "24/7", 39.471, -0.370, CostLevel.FREE);
+        var vecino = candidato("vecino", "Museo Vecino", "24/7", 39.472, -0.370, CostLevel.FREE);
+        var obligatoria = new ConfiguracionItinerarioDto(config.destino(), config.disponibilidad(), "", config.preferencias(),
+                config.ritmo(), null, List.of(new SeleccionLugarDto(lejos.lugar(), EstadoLugar.OBLIGATORIO)));
+        viaje = escritura.guardarNuevo(usuario, new GuardarViajeDto("Horario estricto"), obligatoria, planDistancias(lejos, cerca, vecino));
+        rutasPorDistancia();
+        var anterior = abrir();
+
+        var variante = menosDesplazamientos();
+
+        assertSinReduccion(variante, anterior);
+        assertTrue(variante.motivos().stream().anyMatch(m -> m.contains("conserva su orden") && m.contains("«Mirador Lejano»")
+                && m.contains(CriteriosMenosDesplazamientos.dia(fecha))), variante.motivos().toString());
+        assertEquals(List.of("Mirador Lejano"), variante.obligatoriosConservados());
+    }
+
+    // UT38 · Escenario 1: una mejora por debajo del mínimo no se presenta como reducción.
+    @Test void menosDesplazamientosNoAnunciaUnaMejoraInsignificante() throws Exception {
+        var vecino = candidato("vecino", "Museo Vecino", "24/7", 39.472, -0.370, CostLevel.FREE);
+        var cerca = candidato("cerca", "Torre Cercana", "24/7", 39.471, -0.370, CostLevel.FREE);
+        viaje = escritura.guardarNuevo(usuario, new GuardarViajeDto("Casi igual"), config, planDistancias(vecino, cerca));
+        rutasPorDistancia();
+        var anterior = abrir();
+
+        var variante = menosDesplazamientos();
+
+        assertSinReduccion(variante, anterior);
+        assertTrue(variante.motivos().stream().anyMatch(m -> m.contains("por debajo del mínimo")), variante.motivos().toString());
+    }
+
+    @Test void menosDesplazamientosSinServicioDeRutasNoCambiaNada() throws Exception {
+        var cerca = candidato("cerca", "Torre Cercana", "24/7", 39.471, -0.370, CostLevel.FREE);
+        var lejos = candidato("lejos2", "Mirador Lejano", "24/7", 39.488, -0.370, CostLevel.FREE);
+        var vecino = candidato("vecino", "Museo Vecino", "24/7", 39.472, -0.370, CostLevel.FREE);
+        viaje = escritura.guardarNuevo(usuario, new GuardarViajeDto("Sin rutas"), config, planDistancias(cerca, lejos, vecino));
+        when(cliente.calcularDesde(any(), anyList())).thenThrow(new IllegalStateException("Sin servicio de rutas"));
+        var anterior = abrir();
+
+        var variante = menosDesplazamientos();
+
+        assertSinReduccion(variante, anterior);
+        assertTrue(variante.explicacion().contains("servicio de rutas no respondió"), variante.explicacion());
+    }
+
+    @Test void menosDesplazamientosExigeSesionCsrfYPropiedad() throws Exception {
+        var cuerpo = "{\"revision\":1}";
+        mvc.perform(post(base() + "/menos-desplazamientos").with(csrf()).contentType(MediaType.APPLICATION_JSON).content(cuerpo))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(post(base() + "/menos-desplazamientos").session(sesion).contentType(MediaType.APPLICATION_JSON).content(cuerpo))
+                .andExpect(status().isForbidden());
+        var otraSesion = entrar(crearUsuario() + "@example.test");
+        mvc.perform(post(base() + "/menos-desplazamientos").session(otraSesion).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(cuerpo)).andExpect(status().isNotFound());
+        mvc.perform(post(base() + "/menos-desplazamientos").session(sesion).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"revision\":7}")).andExpect(status().isConflict());
+        assertEquals(1, versiones());
+    }
+
+    private void assertSinReduccion(VarianteDesplazamientosDto variante, ViajeGuardadoDto anterior) {
+        assertFalse(variante.viable());
+        assertNull(variante.propuesta());
+        assertNull(variante.metrosVariante());
+        assertNull(variante.ahorroMetros());
+        assertNull(variante.ahorroPorcentaje());
+        assertTrue(variante.explicacion().contains("se mantiene"), variante.explicacion());
+        assertEquals(metros(anterior.itinerario()), variante.metrosOriginal(), 0.01);
+        assertEquals(anterior, abrir());
+        assertEquals(1, versiones());
+    }
+    private VarianteDesplazamientosDto menosDesplazamientos() throws Exception {
+        var respuesta = mvc.perform(post(base() + "/menos-desplazamientos").session(sesion).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(new RevisionEdicionDto(1L))))
+                .andExpect(status().isOk()).andReturn();
+        return json.readValue(respuesta.getResponse().getContentAsString(), VarianteDesplazamientosDto.class);
+    }
+    private static double metros(ItinerarioGeneradoDto plan) {
+        return plan.dias().stream().mapToDouble(CriteriosMenosDesplazamientos::metros).sum();
+    }
+    /** Rutas simuladas proporcionales a la distancia real: 1,2 veces la línea recta a 1,2 m/s. */
+    private void rutasPorDistancia() {
+        when(cliente.calcularDesde(any(), anyList())).thenAnswer(invocacion -> {
+            PuntoRutaDto origen = invocacion.getArgument(0);
+            List<PuntoRutaDto> destinos = invocacion.getArgument(1);
+            var distancias = destinos.stream().map(d -> calle(origen.latitud(), origen.longitud(), d.latitud(), d.longitud())).toList();
+            return new RespuestaMatrizOrsDto(List.of(distancias), List.of(distancias.stream().map(m -> m / 1.2).toList()));
+        });
+    }
+    private static double calle(double latA, double lonA, double latB, double lonB) {
+        return Math.round(IdentidadLugares.distanciaMetros(latA, lonA, latB, lonB) * 1.2);
+    }
+    /** Plan coherente de un día con las visitas en el orden dado y traslados medidos como las rutas simuladas. */
+    private ItinerarioGeneradoDto planDistancias(CandidatoEvaluadoDto... visitas) {
+        var bloques = new ArrayList<BloqueItinerarioDto>();
+        var cursor = fecha.atTime(10, 0);
+        String anterior = "referencia:inicio";
+        double lat = config.destino().latitud(), lon = config.destino().longitud();
+        boolean comida = false;
+        for (var visita : visitas) {
+            var lugar = visita.lugar();
+            double metros = calle(lat, lon, lugar.latitud(), lugar.longitud());
+            long minutos = (long) Math.ceil(metros / 1.2 / 60);
+            if (!comida && cursor.plusMinutes(minutos + 70).isAfter(fecha.atTime(13, 0))) {
+                bloques.add(new BloqueItinerarioDto(TipoBloqueItinerario.TIEMPO_LIBRE, cursor, fecha.atTime(13, 0), null,
+                        null, null, null, null, null, false, "Pausa"));
+                bloques.add(new BloqueItinerarioDto(TipoBloqueItinerario.COMIDA, fecha.atTime(13, 0), fecha.atTime(15, 0), null,
+                        null, null, null, null, null, false, "Comida"));
+                cursor = fecha.atTime(15, 0);
+                comida = true;
+            }
+            bloques.add(new BloqueItinerarioDto(TipoBloqueItinerario.TRASLADO, cursor, cursor.plusMinutes(minutos), null,
+                    anterior, lugar.id(), metros, metros / 1.2, "openrouteservice", false, "Traslado"));
+            cursor = cursor.plusMinutes(minutos);
+            bloques.add(new BloqueItinerarioDto(TipoBloqueItinerario.VISITA, cursor, cursor.plusMinutes(60), visita,
+                    null, null, null, null, null, false, "Visita"));
+            cursor = cursor.plusMinutes(70);
+            anterior = lugar.id();
+            lat = lugar.latitud();
+            lon = lugar.longitud();
+        }
+        if (!comida) {
+            bloques.add(new BloqueItinerarioDto(TipoBloqueItinerario.TIEMPO_LIBRE, cursor, fecha.atTime(13, 0), null,
+                    null, null, null, null, null, false, "Pausa"));
+            bloques.add(new BloqueItinerarioDto(TipoBloqueItinerario.COMIDA, fecha.atTime(13, 0), fecha.atTime(15, 0), null,
+                    null, null, null, null, null, false, "Comida"));
+            cursor = fecha.atTime(15, 0);
+        }
+        bloques.add(new BloqueItinerarioDto(TipoBloqueItinerario.TIEMPO_LIBRE, cursor, fecha.atTime(18, 0), null,
+                null, null, null, null, null, false, "Pausa"));
+        return new ItinerarioGeneradoDto(List.of(new DiaItinerarioDto(fecha, fecha.atTime(10, 0), fecha.atTime(18, 0), bloques)),
+                List.of(), false, visitas.length, visitas.length, List.of(visitas), false);
+    }
+
+    private VarianteRelajadaDto relajar() throws Exception {
+        var respuesta = mvc.perform(post(base() + "/relajar").session(sesion).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(new RevisionEdicionDto(1L))))
+                .andExpect(status().isOk()).andReturn();
+        return json.readValue(respuesta.getResponse().getContentAsString(), VarianteRelajadaDto.class);
     }
     private EstadoEdicionDto cambiar(EstadoEdicionDto estado, String accion, Object cuerpo) throws Exception {
         var respuesta = mvc.perform(peticion(estado, accion, cuerpo)).andExpect(status().isOk()).andReturn();

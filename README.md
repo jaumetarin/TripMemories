@@ -193,9 +193,10 @@ Las consultas y actualizaciones filtran por el usuario del backend. Un viaje aje
 y uno inexistente responden igual con 404. Cada actualización comprueba la revisión
 esperada e incrementa su valor: dos ediciones concurrentes no se sobrescriben y la
 desactualizada recibe 409. Se conserva la versión anterior del itinerario y sus
-actividades; no se ofrece todavía una pantalla de historial. Cualquier fallo durante
-la escritura revierte toda la operación. La interfaz conserva los cambios pendientes
-y solo muestra éxito tras recibir la confirmación del servidor.
+actividades. Desde el detalle del viaje se puede consultar el historial de versiones
+implementado en UT35. Cualquier fallo durante la escritura revierte toda la operación.
+La interfaz conserva los cambios pendientes y solo muestra éxito tras recibir la
+confirmación del servidor.
 
 Flyway aplica `V3__persistencia_viajes.sql` y `V4__ampliar_nombre_destino.sql` al
 arrancar el backend. No se modifican las migraciones anteriores. Los itinerarios
@@ -1895,3 +1896,144 @@ paralelas conservan la identidad de la cuenta para aplicar el mismo contador.
 Las rutas auxiliares mantienen además un límite independiente de 1200 peticiones
 por hora y cuenta para proteger el servidor, también cuando usan caché. Estos
 contadores no modifican las generaciones incluidas en Free o Premium.
+
+## UT35: historial y consulta de versiones
+
+En **Mis viajes → Abrir itinerario → Historial de versiones** se muestran las
+versiones guardadas, ordenadas de más reciente a más antigua. Cada una tiene
+un número y una etiqueta que identifica si es la actual o una anterior.
+
+**Consultar versión** abre su configuración e itinerario en modo de solo lectura.
+Consultar una versión no la activa, no modifica el viaje y no genera actividades
+ni rutas nuevas. Para convertirla en actual, utiliza la activación explícita
+de UT36, descrita en la sección siguiente.
+
+El mapa consulta exclusivamente los trazados almacenados en esa versión.
+Si faltan geometrías, muestra un aviso y mantiene disponible la lista del
+itinerario. Si la petición falla temporalmente, permite reintentar su lectura.
+
+Endpoints protegidos por sesión y comprobación de propietario:
+
+- `GET /api/viajes/{viajeId}/versiones`: lista las versiones del viaje.
+- `GET /api/viajes/{viajeId}/versiones/{versionId}`: recupera una versión.
+- `GET /api/viajes/{viajeId}/versiones/{versionId}/trazados?dia=AAAA-MM-DD`:
+  devuelve los trazados guardados para ese día.
+
+Las respuestas correctas utilizan `Cache-Control: no-store`. Sin sesión se
+devuelve 401. Un viaje o versión ajenos o inexistentes devuelven 404. Una versión
+con un formato de almacenamiento incompatible devuelve 409 sin modificar los datos.
+
+Se reutilizan las versiones y actividades persistidas en PostgreSQL.
+Esta UT no requiere nuevas migraciones ni variables de entorno.
+
+Las pruebas del backend cubren el orden del historial, los permisos, la consulta
+de versiones anteriores, los formatos incompatibles y la conservación del viaje
+activo. También comprueban que leer trazados históricos no llama a OpenRouteService.
+
+Las pruebas de navegador cubren la navegación por el historial, el regreso al
+viaje actual, los errores con reintento y el mapa de la versión consultada.
+Se ejecutan en Firefox, escritorio y móvil con respuestas simuladas.
+
+## UT36: recuperar una versión
+
+Desde **Mis viajes → Abrir itinerario → Historial de versiones → Consultar versión**
+se puede pulsar **Activar esta versión** en una versión anterior. La confirmación
+explica que pasará a ser el itinerario actual. Cancelar no envía la activación.
+
+La operación reutiliza la versión y sus actividades originales. Conserva las demás
+versiones, el título del viaje, el álbum, las fotos y sus asociaciones, aunque una
+actividad fotografiada ya no aparezca en la versión recuperada.
+
+El destino y las fechas del viaje se actualizan con los de la versión elegida.
+La revisión del viaje aumenta, sin crear otra versión. Activar la versión que ya
+es actual, enviando la revisión vigente, conserva el estado y la revisión.
+
+`POST /api/viajes/{viajeId}/versiones/{versionId}/activar` recibe
+`{"revision": 2}` y devuelve el identificador del viaje y su revisión resultante.
+
+Requiere sesión, propietario y CSRF válido. Sin sesión devuelve 401; un CSRF
+ausente o incorrecto devuelve 403. Un viaje o versión ajenos o inexistentes
+devuelven 404. Una revisión desactualizada devuelve 409 con
+`REVISION_DESACTUALIZADA`; una versión con formato incompatible devuelve 409
+con `RESULTADO_NO_DISPONIBLE`. Las respuestas correctas usan
+`Cache-Control: no-store`.
+
+El backend bloquea la fila del viaje y realiza la validación y la activación en
+una única transacción. Dos activaciones simultáneas con la misma revisión solo
+pueden confirmar una. Se mantiene una única versión activa. El endpoint no
+regenera itinerarios ni consulta proveedores externos.
+
+Tras confirmar la activación, el frontend recupera el viaje actualizado. Si esa
+lectura falla, informa de que la activación está confirmada. Si se pierde la
+respuesta de la activación, pide consultar el estado guardado antes de reintentar.
+No repite automáticamente una activación de resultado incierto. Ante estos
+errores se puede usar **Reintentar carga** en Mis viajes y volver a abrir el viaje.
+
+Las pruebas del backend cubren activación, permisos, CSRF, revisiones,
+versiones inválidas, activación de la versión actual y concurrencia.
+Una prueba con una imagen sintética comprueba la conservación del álbum,
+la foto, su asociación con una actividad y su descarga.
+
+Las pruebas de navegador cubren cancelación, confirmación, actualización del
+historial, reapertura del viaje y recuperación ante errores. Usan respuestas
+simuladas en Firefox, escritorio y móvil.
+
+Esta UT no requiere nuevas migraciones ni variables de entorno.
+
+## UT39: compartir una versión y revocar su enlace
+
+En **Mis viajes → Abrir itinerario → Compartir itinerario** se elige cualquier
+versión guardada. Cualquier propietario con correo verificado puede compartir,
+tanto Free como Premium. Hay un enlace activo por versión. Repetir la creación
+devuelve el existente sin ampliar sus 30 días de vigencia. Puede copiarse de
+nuevo desde esta pantalla. Caducar o revocar permite crear otro enlace diferente;
+el anterior nunca se reactiva.
+
+El destinatario abre `#compartir=…` sin cuenta y consulta días, actividades y
+un mapa de visitas y restaurantes. Se guarda una **copia pública inmutable**
+al compartir; activar otra versión, editar o regenerar no cambia el enlace.
+La copia usa un DTO público propio, no la configuración privada: no incluye
+fotos, álbumes, cuenta, título personal, preferencias, notas libres, candidatos
+no programados, identificadores privados, alojamiento ni geometrías o extremos
+de rutas. Los bloques de traslado mantienen solo tipo y horas. Los lugares
+que coinciden con el identificador, nombre, dirección o coordenadas exactas del alojamiento
+tampoco se publican. El mapa no solicita rutas ni otros proveedores del backend.
+
+Operaciones privadas (propietario y sesión; POST/DELETE además requieren CSRF):
+
+- `GET /api/viajes/{viajeId}/enlaces`
+- `POST /api/viajes/{viajeId}/enlaces`, con `{"versionId":"UUID"}`
+- `DELETE /api/viajes/{viajeId}/enlaces/{enlaceId}`
+
+Consulta pública: `GET /api/compartidos/{token}`. No concede ningún permiso de
+edición ni acceso a las API privadas. Cada lectura comprueba revocación,
+caducidad y que el viaje no esté eliminado ni en proceso de borrar recuerdos.
+Los enlaces desconocidos, caducados o revocados responden 404 sin contenido.
+Las respuestas usan `Cache-Control: no-store`; la pantalla retira datos antiguos
+al actualizar, recuperar el foco o volver desde la caché de navegación.
+Revocar requiere confirmación y mantiene el viaje, sus versiones y sus recuerdos.
+Impide nuevas consultas; no retira capturas o copias que un destinatario ya haya hecho.
+
+Flyway aplica `V13__enlaces_compartidos.sql` al arrancar. La tabla conserva el
+secreto aleatorio de 256 bits para que el propietario pueda copiar el enlace
+vigente; debe tratarse como una credencial de consulta, también en copias de
+seguridad. Nunca se devuelve a otras cuentas. El fragmento del enlace no se envía
+como referer a las teselas; la vista pública además establece `no-referrer` y
+`noindex`. No se requieren variables de entorno ni APIs nuevas.
+
+Pruebas específicas: `CompartirItinerarioIntegrationTests` usa PostgreSQL efímero
+y comprueba privacidad del JSON, versiones, caducidad, renovación, revocación,
+permisos, CSRF, correo verificado y creaciones concurrentes. El navegador cubre
+la gestión y cancelación, fallos sin éxito falso, lectura anónima, mapa y cambio
+de día, retirada del contenido y rechazo del enlace en otra ventana.
+
+## UT50–UT51: adaptación móvil y navegación por teclado
+
+Las comprobaciones de accesibilidad completan los recorridos de configuración,
+itinerario, cuenta, recuerdos y suscripciones. Las sugerencias de destino y
+alojamiento mantienen visible la opción activa al usar las flechas, y el carrusel
+permite alcanzar las actividades con teclado sin dejar el foco fuera de vista.
+
+Los criterios, comandos de prueba y el recorrido de aceptación en dispositivo real
+se describen en [UT50 y UT51](docs/ut50-ut51-accesibilidad.md). Las pruebas de
+navegador simulan las API: no acreditan el checkout externo ni Safari/iOS.

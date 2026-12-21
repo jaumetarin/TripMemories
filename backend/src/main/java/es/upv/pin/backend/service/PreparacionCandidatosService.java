@@ -70,6 +70,8 @@ public class PreparacionCandidatosService {
                 if (interes == CategoriaTuristica.OCIO_ENTRETENIMIENTO
                         && preferencias.subcategoriasExcluidas().contains(SubcategoriaTuristica.COMPRAS)
                         && consulta.startsWith("commercial.")) continue;
+                // No pedimos lo que el usuario ha excluido: se descartaría igualmente al filtrar.
+                if (clasificacion.consultaExcluida(consulta, preferencias.subcategoriasExcluidas())) continue;
                 consultas.putIfAbsent(consulta, modo == Modo.COMPLETO ? clasificacion.maxPaginas(consulta) : 1);
             }
         }

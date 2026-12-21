@@ -250,7 +250,33 @@ function ContenidoDia({ dia, nombres, visitas, seleccionada, onSeleccionar, edic
   return <div className="itinerario-dia" role="region" aria-label={`Plan del ${fechaLocal(dia.fecha)}`} aria-live="polite">
     <h3>Plan del {fechaLocal(dia.fecha)}</h3>
     {!tieneVentana ? <p>No hay tiempo disponible para actividades este día.</p>
-      : dia.bloques.length > 0 ? <ol ref={carrusel} className="itinerario-bloques" tabIndex={destinoFotos !== undefined ? 0 : undefined} aria-label="Actividades del día">{[...dia.bloques].sort((a, b) => a.inicio.localeCompare(b.inicio)).map((bloque, indice) => {
+      : dia.bloques.length > 0 ? <ol ref={carrusel} className="itinerario-bloques" tabIndex={destinoFotos !== undefined ? 0 : undefined}
+        aria-label={destinoFotos !== undefined ? 'Actividades del día. Flechas izquierda y derecha para recorrerlas; Inicio y Fin para ir a los extremos.' : 'Actividades del día'}
+        onFocusCapture={evento => {
+          if (destinoFotos === undefined || evento.target === evento.currentTarget
+            || !(evento.target as HTMLElement).matches(':focus-visible')) return
+          const tarjeta = (evento.target as HTMLElement).closest<HTMLElement>('.itinerario-bloque')
+          if (!tarjeta) return
+          // Tab también alcanza las acciones de las tarjetas que aún no están a la vista.
+          // Mostrar la tarjeta completa antes de que su foco quede recortado por la altura del carrusel.
+          tarjeta.removeAttribute('data-fuera-vista')
+          tarjeta.scrollIntoView({ block: 'nearest', inline: 'start', behavior: 'instant' })
+          const lista = evento.currentTarget
+          const estilo = getComputedStyle(lista)
+          const altura = tarjeta.getBoundingClientRect().height
+          lista.style.setProperty('--ruta-altura-tarjeta', `${altura}px`)
+          lista.style.height = `${altura + parseFloat(estilo.paddingTop) + parseFloat(estilo.paddingBottom) + lista.offsetHeight - lista.clientHeight}px`
+        }}
+        onKeyDown={evento => {
+          if (destinoFotos === undefined || evento.target !== evento.currentTarget) return
+          if (evento.key === 'ArrowLeft' || evento.key === 'ArrowRight') {
+            evento.preventDefault()
+            desplazar(evento.key === 'ArrowLeft' ? -1 : 1)
+          } else if (evento.key === 'Home' || evento.key === 'End') {
+            evento.preventDefault()
+            desplazar(evento.key === 'Home' ? -dia.bloques.length : dia.bloques.length)
+          }
+        }}>{[...dia.bloques].sort((a, b) => a.inicio.localeCompare(b.inicio)).map((bloque, indice) => {
         const clave = bloque.tipo === 'VISITA' && bloque.candidato ? JSON.stringify([bloque.inicio, bloque.candidato.lugar.id]) : ''
         return <Bloque key={`${bloque.inicio}-${indice}`} bloque={bloque} nombres={nombres} visita={porClave.get(clave)}
           seleccionada={clave === seleccionada} onSeleccionar={onSeleccionar} destinoFotos={destinoFotos}

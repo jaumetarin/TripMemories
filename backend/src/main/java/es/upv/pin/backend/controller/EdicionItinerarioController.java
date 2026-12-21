@@ -33,6 +33,20 @@ public class EdicionItinerarioController {
         return respuesta(() -> servicio.recuperar(usuario.getId(), viajeId, entrada.revision(), sesion));
     }
 
+    @PostMapping("/relajar")
+    public ResponseEntity<VarianteRelajadaDto> relajar(@PathVariable UUID viajeId,
+            @Valid @RequestBody RevisionEdicionDto entrada,
+            @AuthenticationPrincipal UsuarioAutenticado usuario, HttpSession sesion) {
+        return respuesta(() -> servicio.relajar(usuario.getId(), viajeId, entrada.revision(), sesion));
+    }
+
+    @PostMapping("/menos-desplazamientos")
+    public ResponseEntity<VarianteDesplazamientosDto> menosDesplazamientos(@PathVariable UUID viajeId,
+            @Valid @RequestBody RevisionEdicionDto entrada,
+            @AuthenticationPrincipal UsuarioAutenticado usuario, HttpSession sesion) {
+        return respuesta(() -> servicio.reducirDesplazamientos(usuario.getId(), viajeId, entrada.revision(), sesion));
+    }
+
     @PostMapping("/{propuestaId}/visitas/{actividadId}/eliminar")
     public ResponseEntity<EstadoEdicionDto> eliminar(@PathVariable UUID viajeId, @PathVariable UUID propuestaId,
             @PathVariable UUID actividadId, @Valid @RequestBody EliminarActividadDto entrada,

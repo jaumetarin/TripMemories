@@ -68,12 +68,14 @@ public class SecurityConfig {
         http.authenticationManager(manager)
                 .securityContext(c -> c.securityContextRepository(contexto))
                 .sessionManagement(s -> s.sessionAuthenticationStrategy(estrategia))
-                .csrf(c -> c.csrfTokenRepository(csrf))
+                .csrf(c -> c.csrfTokenRepository(csrf).ignoringRequestMatchers("/api/webhooks/stripe"))
                 .cors(c -> c.configurationSource(origenes))
                 .requestCache(c -> c.disable())
                 .formLogin(c -> c.disable()).httpBasic(c -> c.disable())
                 .authorizeHttpRequests(a -> a
+                        .requestMatchers(HttpMethod.POST, "/api/webhooks/stripe").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/auth/csrf", "/api/planes/oferta").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/compartidos/*").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/registro", "/api/auth/login", "/api/auth/reenviar", "/api/auth/verificar", "/api/auth/logout").permitAll()
                         .requestMatchers("/api/**").authenticated().anyRequest().permitAll())
                 .exceptionHandling(e -> e

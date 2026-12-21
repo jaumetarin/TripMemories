@@ -1,0 +1,125 @@
+.variante-relajada {
+  min-width: 0;
+  margin-top: 24px;
+}
+
+.variante-relajada > h1 {
+  overflow-wrap: anywhere;
+}
+
+.variante-relajada h2 {
+  margin: 28px 0 12px;
+  font-size: clamp(1.2rem, 2.5vw, 1.6rem);
+}
+
+.variante-relajada p {
+  line-height: 1.6;
+}
+
+.variante-resumen {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 20px 0 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.variante-resumen > li {
+  flex: 1 1 160px;
+  padding: 14px 18px;
+  border: var(--rute-border);
+  border-radius: var(--rute-radius-card);
+  background: var(--rute-cream);
+}
+
+.variante-resumen strong {
+  display: block;
+  font-size: 1.5rem;
+}
+
+.variante-nota {
+  margin: 6px 0;
+  font-size: .85rem;
+  color: var(--rute-muted);
+}
+
+.variante-lista {
+  margin: 8px 0;
+  padding-left: 20px;
+  font-size: .85rem;
+  line-height: 1.6;
+}
+
+.variante-avisos {
+  margin: 16px 0 0;
+}
+
+.variante-avisos summary,
+.variante-comparacion summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.variante-avisos label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 8px;
+}
+
+.variante-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 20px 0 8px;
+}
+
+.variante-retiradas {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.variante-retiradas > li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: baseline;
+  padding: 8px 0;
+  border-bottom: var(--rute-border);
+}
+
+.variante-retiradas > li > span:first-child {
+  min-width: 48px;
+  color: var(--rute-muted);
+}
+
+.variante-etiqueta {
+  padding: 1px 8px;
+  border: var(--rute-border);
+  border-radius: 999px;
+  font-size: .75rem;
+  font-weight: 600;
+}
+
+.variante-comparacion {
+  margin: 20px 0;
+}
+
+.variante-tabla-contenedor {
+  overflow-x: auto;
+  margin-top: 8px;
+}
+
+.variante-tabla {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.variante-tabla th,
+.variante-tabla td {
+  padding: 6px 12px;
+  border-bottom: var(--rute-border);
+  text-align: left;
+}

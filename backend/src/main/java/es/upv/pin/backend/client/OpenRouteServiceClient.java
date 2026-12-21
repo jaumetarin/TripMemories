@@ -23,6 +23,16 @@ import tools.jackson.databind.JsonNode;
 
 @Component
 public class OpenRouteServiceClient {
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(OpenRouteServiceClient.class);
+
+    /** Deja constancia del motivo real (límite por minuto, clave rechazada, tiempo de espera) sin mostrar la clave. */
+    private static void registrarFallo(String operacion, RestClientException exception) {
+        if (exception instanceof org.springframework.web.client.RestClientResponseException respuesta) {
+            LOG.warn("openrouteservice {} respondió HTTP {}", operacion, respuesta.getStatusCode().value());
+        } else {
+            LOG.warn("openrouteservice {} no respondió: {}", operacion, exception.getClass().getSimpleName());
+        }
+    }
 
     private final RestClient restClient;
     private final String apiKey;
@@ -109,6 +119,7 @@ public class OpenRouteServiceClient {
                     .body(RespuestaMatrizOrsDto.class);
 
         } catch (RestClientException exception) {
+            registrarFallo("matrix", exception);
             throw new IllegalStateException(
                     "No se ha podido consultar el servicio de desplazamientos.");
         }
@@ -175,6 +186,7 @@ public class OpenRouteServiceClient {
                     .retrieve()
                     .body(RespuestaMatrizOrsDto.class);
         } catch (RestClientException exception) {
+            registrarFallo("matrix", exception);
             throw new IllegalStateException(
                     "No se ha podido consultar el servicio de desplazamientos.");
         }
